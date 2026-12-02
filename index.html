@@ -117,6 +117,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
     </label>
     <div class="prog" id="prog"><div class="bar"><i id="barI"></i></div><div id="progT">준비 중...</div></div>
     <p class="err" id="err"></p>
+    <details id="diag" style="display:none;margin-top:10px"><summary class="note">진단 정보 (문제가 있으면 이 화면을 캡처해 주세요)</summary><pre id="diagT" class="note" style="white-space:pre-wrap;font-size:12px;margin:6px 0 0"></pre></details>
   </section>
 
   <section id="result">
@@ -168,7 +169,15 @@ const MAX_SEC = 15;
 const MAX_W = 540;
 let landmarker = null, data = null, playing = false, speed = 0.5, raf = 0, oldUrl = null;
 
-function setProg(p, t) { $('prog').style.display = 'block'; $('barI').style.width = (p * 100).toFixed(1) + '%'; $('progT').textContent = t; }
+const T0 = performance.now(); let lastStep = '', lastStepAt = performance.now();
+function log(m) { const line = `[${((performance.now() - T0) / 1000).toFixed(1)}s] ${m}`; $('diagT').textContent += line + '\n'; console.log(line); }
+function step(m) { lastStep = m; lastStepAt = performance.now(); log(m); }
+window.addEventListener('error', e => { log('오류: ' + (e.message || e)); $('diag').style.display = 'block'; });
+window.addEventListener('unhandledrejection', e => { log('오류: ' + (e.reason && (e.reason.message || e.reason))); $('diag').style.display = 'block'; });
+setInterval(() => { if ($('prog').style.display === 'block' && performance.now() - lastStepAt > 30000 && !$('diag').open) {
+  $('diag').style.display = 'block'; $('diag').open = true; log(`30초 넘게 진행 없음: "${lastStep}" 단계`); lastStepAt = performance.now(); } }, 5000);
+log('기기: ' + navigator.userAgent);
+function setProg(p, t) { lastStepAt = performance.now(); $('prog').style.display = 'block'; $('barI').style.width = (p * 100).toFixed(1) + '%'; $('progT').textContent = t; }
 function showErr(m) { $('err').textContent = m; $('err').style.display = 'block'; $('prog').style.display = 'none'; }
 
 async function fetchWithProgress(url, size, from, to, label) {
@@ -187,9 +196,12 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeou
 
 async function loadModel() {
   if (landmarker) return landmarker;
+  step('AI 모델 다운로드 시작');
   const model = await fetchWithProgress('pose_landmarker_full.task', 9398198, 0, 0.12, 'AI 모델 받는 중... (처음 한 번만)');
+  step('AI 엔진 다운로드 시작');
   const wasm = await fetchWithProgress('wasm/vision_wasm_internal.wasm', 14665716, 0.12, 0.27, 'AI 엔진 받는 중... (처음 한 번만)');
   setProg(0.28, 'AI 켜는 중... (10~20초 걸릴 수 있어요)');
+  step(`AI 켜기 시작 (${isIOS ? 'CPU' : 'GPU 시도'})`);
   const fs = {
     wasmLoaderPath: new URL('wasm/vision_wasm_internal.js', location.href).href,
     wasmBinaryPath: URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' })),
@@ -198,6 +210,7 @@ async function loadModel() {
   if (isIOS) landmarker = await make('CPU');
   else { try { landmarker = await withTimeout(make('GPU'), 10000); } catch { setProg(0.29, 'AI 켜는 중... (다른 방식으로 다시 시도)'); landmarker = await make('CPU'); } }
   setProg(0.3, 'AI 준비 완료');
+  step('AI 켜기 완료');
   return landmarker;
 }
 
@@ -220,11 +233,13 @@ async function extract(v, lm, w, h, dur, n) {
   const t0 = performance.now();
   const eta = f => { const el = (performance.now() - t0) / 1000, left = f > 0.05 ? el / f - el : 0;
     return left > 1 ? ` · 약 ${Math.ceil(left)}초 남음` : ''; };
+  step('분석 시작 (' + ('requestVideoFrameCallback' in HTMLVideoElement.prototype ? '재생 방식' : '장면 이동 방식') + ')');
   if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
     const samples = [];
     let lastMs = 0;
     await seek(v, 0);
     v.playbackRate = 0.5;
+    let ema = 0;   // 장면 하나 분석에 걸리는 시간(초) → 폰 속도에 맞춰 재생 속도를 자동 조절
     await new Promise((done, fail) => {
       let fin = false;
       const finish = () => { if (!fin) { fin = true; v.pause(); done(); } };
@@ -233,7 +248,11 @@ async function extract(v, lm, w, h, dur, n) {
         const t = meta.mediaTime;
         if (t > dur) return finish();
         const ms = Math.max(lastMs + 1, Math.round(t * 1000) + 1); lastMs = ms;
+        if (!samples.length) step('첫 장면 분석 중');
+        const d0 = performance.now();
         try { samples.push([t, detectOne(lm, cg, v, w, h, ms)]); } catch (e) { fin = true; v.pause(); return fail(e); }
+        const dt = (performance.now() - d0) / 1000; ema = ema ? ema * 0.8 + dt * 0.2 : dt;
+        if (samples.length % 5 === 1) { const rate = Math.max(0.1, Math.min(1, 1 / (SR * ema * 1.3))); if (Math.abs(rate - v.playbackRate) > 0.03) v.playbackRate = rate; }
         setProg(0.3 + 0.7 * Math.min(1, t / dur), `스윙 분석 중... ${Math.round(Math.min(1, t / dur) * 100)}%${eta(t / dur)}`);
         v.requestVideoFrameCallback(cb);
       };
@@ -241,13 +260,14 @@ async function extract(v, lm, w, h, dur, n) {
       v.onended = finish;
       v.play().catch(fail);
     });
-    if (samples.length >= n * 0.4) {
+    step(`재생 방식 끝: ${samples.length}장면 (장면당 ${(ema * 1000).toFixed(0)}ms)`);
+    if (samples.length >= Math.min(20, n * 0.3)) {
       // 고른 간격(1/30초)으로 맞추기: 가장 가까운 장면을 사용
       const out = []; let j = 0;
       for (let i = 0; i < n; i++) {
         const t = i / SR;
         while (j + 1 < samples.length && Math.abs(samples[j + 1][0] - t) <= Math.abs(samples[j][0] - t)) j++;
-        out.push(Math.abs(samples[j][0] - t) <= 2 / SR ? samples[j][1] : null);
+        out.push(Math.abs(samples[j][0] - t) <= 3 / SR ? samples[j][1] : null);
       }
       return out;
     }
@@ -271,9 +291,14 @@ async function analyze(file) {
     if (oldUrl) URL.revokeObjectURL(oldUrl);
     const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none';
+    document.body.appendChild(v);
+    step(`영상 열기: ${file.type || '형식 모름'}, ${(file.size / 1048576).toFixed(1)}MB`);
     v.src = oldUrl = URL.createObjectURL(file);
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('영상을 열 수 없어요. 다른 영상으로 해 볼래요?')); });
     try { await v.play(); v.pause(); } catch {}
+    step(`영상 열림: ${v.videoWidth}x${v.videoHeight}, ${(v.duration || 0).toFixed(1)}초`);
     const dur = Math.min(v.duration || 0, MAX_SEC);
     if (!dur) throw new Error('영상 길이를 읽지 못했어요.');
     const s = Math.min(1, MAX_W / v.videoWidth);
@@ -288,7 +313,7 @@ async function analyze(file) {
     data = { v, n, pts: filled, ph, w, h, hand, k: ph.address };
     if (dur < (v.duration || 0)) items.push({ title: '참고', value: '', sub: '', ok: true, tip: `영상이 길어서 앞 ${MAX_SEC}초만 분석했어요.` });
     showResult(items);
-  } catch (e) { console.error(e); showErr(e.message || '분석 중 문제가 생겼어요.'); }
+  } catch (e) { log('실패: ' + (e && (e.message || e))); $('diag').style.display = 'block'; showErr(e.message || '분석 중 문제가 생겼어요.'); }
 }
 
 function showResult(items) {
