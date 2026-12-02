@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1d6b3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="스윙 코치">
+<meta property="og:title" content="내 스윙 코치">
+<meta property="og:description" content="스윙 영상을 넣으면 관절선을 그려서 자세를 분석해 줘요">
+<title>내 스윙 코치</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 연습장 옆 친절한 코치, 짧고 쉬운 말
+   IDEA: 스코어카드 + 연습장 매트
+   PICTURE: 내 영상 위에 그려지는 관절선과 손 궤적 (도구 자체가 그림)
+   COLOUR and TYPE: 페어웨이 초록, 흰 공, 깃발 노랑 / Black Han Sans + Noto Sans KR
+   LAYOUT: 한 줄로 쌓이는 모바일 우선 화면 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f2,#0b1a10);--card:light-dark(#fff,#12261a);--ink:light-dark(#10231a,#eaf3ec);--mute:light-dark(#5b6d62,#9fb5a7);--green:#1d6b3a;--deep:#0f4224;--flag:#ffd23f;--bad:light-dark(#c2410c,#fb923c);--line:light-dark(#dfe7e1,#23402e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+.top{background:var(--green);color:#fff;padding:22px max(5vw,16px) 70px;position:relative;overflow:hidden}
+.top h1{font-size:clamp(32px,7vw,48px)}
+.top h1,.top p{padding-right:76px}
+.top p{margin:6px 0 0;opacity:.9;max-width:36em}
+.top svg.flag{position:absolute;right:max(5vw,16px);top:14px;width:62px;height:90px}
+main{max-width:720px;margin:-52px auto 0;padding:0 max(4vw,12px) 40px;position:relative}
+.card{background:var(--card);border-radius:18px;padding:18px;box-shadow:0 6px 24px #0b2a1622;margin-bottom:16px}
+.opts{display:grid;gap:12px;margin-bottom:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:4px;gap:4px}
+.seg label{display:block}
+.seg input{position:absolute;opacity:0}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:9px;font-weight:500;cursor:pointer;text-align:center;padding:4px}
+.seg input:checked+span{background:var(--green);color:#fff}
+.seg input:focus-visible+span{outline:3px solid var(--flag)}
+.lab{font-size:14px;color:var(--mute);margin-bottom:6px}
+.pick{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px dashed var(--green);border-radius:16px;padding:18px;cursor:pointer;text-align:center}
+.pick svg{width:min(180px,50vw);height:auto}
+.pick b{font-size:18px}
+.pick small{color:var(--mute)}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus-visible+.pick{outline:3px solid var(--flag)}
+.prog{display:none}
+.bar{height:12px;background:var(--bg);border-radius:99px;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}
+.err{display:none;color:var(--bad);font-weight:500}
+#result{display:none}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden}
+#view{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin:auto}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+button{font:inherit;min-height:44px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--flag)}
+button.on{background:var(--green);color:#fff;border-color:var(--green)}
+button.main{background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
+#scrub{flex:1 1 200px;accent-color:var(--green);height:44px}
+.score{display:flex;align-items:baseline;gap:10px;margin:4px 0 12px}
+.score b{font-family:"Black Han Sans",sans-serif;font-size:clamp(40px,10vw,56px);font-weight:400;color:var(--green);line-height:1}
+:root[data-theme=dark] .score b{color:#6fd39a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .score b{color:#6fd39a}}
+.items{display:grid;gap:10px}
+.it{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
+.it h3{margin:0;font-size:16px}
+.it .v{font-weight:700;font-size:18px;white-space:nowrap;text-align:right}
+.it .s{color:var(--mute);font-size:13px;grid-column:1/-1}
+.it .t{grid-column:1/-1;margin-top:4px}
+.it.ok{border-left:6px solid var(--green)}
+.it.no{border-left:6px solid var(--bad)}
+.it.no .t{color:var(--bad)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.tips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tips figure{margin:0;background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.tips svg{width:100%;height:110px}
+.tips figcaption{font-size:14px}
+ul{padding-left:1.2em;margin:8px 0 0}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:600px){.tips{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>내 스윙 코치</h1>
+  <p>스윙 영상을 넣으면 관절선을 그려서 템포, 머리 고정, 팔·무릎·척추 각도를 봐 줘요. 영상은 이 폰 안에서만 분석돼요.</p>
+  <svg class="flag" viewBox="0 0 62 90" aria-hidden="true"><rect x="10" y="6" width="3" height="80" fill="#fff"/><path d="M13 8 L56 20 L13 34Z" fill="#ffd23f"/><ellipse cx="12" cy="86" rx="12" ry="3" fill="#0f4224"/></svg>
+</header>
+<main>
+  <section class="card" id="setup">
+    <div class="opts">
+      <div><div class="lab">어떻게 찍었어요?</div>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="view" value="front" checked><span>정면 (마주 보고)</span></label>
+          <label><input type="radio" name="view" value="side"><span>측면 (뒤에서 타깃 쪽)</span></label>
+        </div></div>
+      <div><div class="lab">손잡이</div>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="hand" value="right" checked><span>오른손잡이</span></label>
+          <label><input type="radio" name="hand" value="left"><span>왼손잡이</span></label>
+        </div></div>
+    </div>
+    <input type="file" id="file" accept="video/*">
+    <label for="file" class="pick">
+      <svg viewBox="0 0 180 150" aria-hidden="true">
+        <path d="M40 40 Q20 95 70 120" fill="none" stroke="#c026d3" stroke-width="3" stroke-dasharray="6 5"/>
+        <circle cx="96" cy="26" r="20" fill="none" stroke="#ffd23f" stroke-width="3"/>
+        <g stroke="var(--green)" stroke-width="5" stroke-linecap="round" fill="none">
+          <path d="M96 40 L90 80 L80 110 L76 140 M90 80 L100 110 L104 140 M94 50 L82 76 L72 118 M94 50 L104 78 L74 120"/>
+        </g>
+        <circle cx="96" cy="26" r="9" fill="var(--green)"/>
+        <circle cx="130" cy="140" r="5" fill="#fff" stroke="var(--line)"/>
+      </svg>
+      <b>스윙 영상 고르기</b>
+      <small>갤러리에서 고르거나 바로 찍어도 돼요 · 한 번의 스윙, 20초 이내</small>
+    </label>
+    <div class="prog" id="prog"><div class="bar"><i id="barI"></i></div><div id="progT">준비 중...</div></div>
+    <p class="err" id="err"></p>
+  </section>
+
+  <section id="result">
+    <div class="card">
+      <div class="stage"><canvas id="view"></canvas></div>
+      <div class="ctrl">
+        <button class="main" id="play">▶ 재생</button>
+        <input type="range" id="scrub" min="0" max="0" value="0" aria-label="장면 이동">
+      </div>
+      <div class="ctrl" id="jump">
+        <button data-p="address">어드레스</button><button data-p="top">백스윙 탑</button><button data-p="impact">임팩트</button>
+      </div>
+      <div class="ctrl" id="speed">
+        <span class="note">속도</span><button data-s="0.25">0.25x</button><button data-s="0.5" class="on">0.5x</button><button data-s="1">1x</button>
+      </div>
+      <div class="legend"><span><i style="background:#fff"></i>관절선</span><span><i style="background:#22c55e"></i>척추선</span><span><i style="background:#ffd23f"></i>머리 기준원</span><span><i style="background:#d946ef"></i>손 궤적</span></div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:28px">분석 결과</h2>
+      <div class="score"><b id="scoreN"></b><span id="scoreT"></span></div>
+      <div class="items" id="items"></div>
+      <p class="note">기준값은 일반적인 참고치예요. 카메라 각도나 옷, 조명에 따라 오차가 있을 수 있어요.</p>
+      <button id="again">다른 영상 분석하기</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:24px;margin-bottom:10px">이렇게 찍으면 정확해요</h2>
+    <div class="tips">
+      <figure><svg viewBox="0 0 120 110" aria-hidden="true"><rect x="6" y="80" width="108" height="10" rx="3" fill="#1d6b3a"/><g stroke="#1d6b3a" stroke-width="4" stroke-linecap="round"><path d="M60 22 L60 55 L50 80 M60 55 L70 80 M60 30 L48 50 M60 30 L72 50"/></g><circle cx="60" cy="15" r="7" fill="#1d6b3a"/><path d="M40 104 L60 92 L80 104" fill="none" stroke="#ffd23f" stroke-width="3"/><rect x="54" y="96" width="12" height="9" rx="2" fill="#ffd23f"/></svg><figcaption>정면: 가슴과 마주 보게</figcaption></figure>
+      <figure><svg viewBox="0 0 120 110" aria-hidden="true"><rect x="6" y="80" width="108" height="10" rx="3" fill="#1d6b3a"/><g stroke="#1d6b3a" stroke-width="4" stroke-linecap="round"><path d="M58 24 L66 52 L58 80 M66 52 L72 80 M60 30 L52 58"/></g><circle cx="56" cy="17" r="7" fill="#1d6b3a"/><path d="M14 66 L100 66" stroke="#ffd23f" stroke-width="2" stroke-dasharray="4 4"/><rect x="4" y="58" width="12" height="16" rx="2" fill="#ffd23f"/></svg><figcaption>측면: 등 뒤에서 타깃 방향으로</figcaption></figure>
+    </div>
+    <ul>
+      <li>삼각대나 물건에 기대서 <b>허리 높이</b>에 폰을 고정해요.</li>
+      <li>머리부터 발끝까지 <b>전신</b>이 다 나오게 찍어요.</li>
+      <li>슬로모션 말고 <b>일반 동영상</b>으로, 스윙 한 번만 찍어요.</li>
+      <li>밝은 곳에서 찍고, 몸 윤곽이 보이는 옷이면 더 좋아요.</li>
+    </ul>
+  </section>
+</main>
+
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from './vision_bundle.mjs';
+import { J, BONES, fillMissing, findPhases, evaluate, makeItems, frameMetrics } from './analysis.mjs';
+
+const $ = id => document.getElementById(id);
+const SR = 30;          // 1초에 30장 분석
+const MAX_SEC = 20;
+const MAX_W = 640;
+let landmarker = null, data = null, playing = false, speed = 0.5, raf = 0, oldUrl = null;
+
+function setProg(p, t) { $('prog').style.display = 'block'; $('barI').style.width = (p * 100).toFixed(1) + '%'; $('progT').textContent = t; }
+function showErr(m) { $('err').textContent = m; $('err').style.display = 'block'; $('prog').style.display = 'none'; }
+
+async function loadModel() {
+  if (landmarker) return landmarker;
+  const res = await fetch('pose_landmarker_full.task');
+  if (!res.ok) throw new Error('AI 모델을 받지 못했어요. 인터넷 연결을 확인해 주세요.');
+  const total = +res.headers.get('Content-Length') || 9398198;
+  const reader = res.body.getReader(); const chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length;
+    setProg(Math.min(got / total, 1) * 0.3, `AI 모델 받는 중... ${(got / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB (처음 한 번만)`); }
+  const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+  setProg(0.3, 'AI 준비 중...');
+  const fs = await FilesetResolver.forVisionTasks(new URL('wasm', location.href).href);
+  const make = d => PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetBuffer: buf, delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
+  try { landmarker = await make('GPU'); } catch { landmarker = await make('CPU'); }
+  return landmarker;
+}
+
+function seek(v, t) {
+  return new Promise(res => { const h = () => { v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; });
+}
+
+async function analyze(file) {
+  $('err').style.display = 'none'; $('result').style.display = 'none';
+  const view = document.querySelector('[name=view]:checked').value;
+  const hand = document.querySelector('[name=hand]:checked').value;
+  try {
+    const lm = await loadModel();
+    if (data) setPlay(false);
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.src = oldUrl = URL.createObjectURL(file);
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('영상을 열 수 없어요. 다른 영상으로 해 볼래요?')); });
+    try { await v.play(); v.pause(); } catch {}
+    const dur = Math.min(v.duration || 0, MAX_SEC);
+    if (!dur) throw new Error('영상 길이를 읽지 못했어요.');
+    const s = Math.min(1, MAX_W / v.videoWidth);
+    const w = Math.round(v.videoWidth * s), h = Math.round(v.videoHeight * s);
+    const n = Math.floor(dur * SR);
+    const pts = [];
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cg = c.getContext('2d', { willReadFrequently: true });
+    for (let i = 0; i < n; i++) {
+      await seek(v, i / SR);
+      cg.drawImage(v, 0, 0, w, h);
+      const r = lm.detectForVideo(c, Math.round(i * 1000 / SR) + 1);
+      pts.push(r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => [p.x * w, p.y * h, p.visibility ?? 1]) : null);
+      setProg(0.3 + 0.7 * (i + 1) / n, `스윙 분석 중... ${i + 1} / ${n}`);
+    }
+    const filled = fillMissing(pts);
+    const ph = findPhases(filled);
+    const r = evaluate(filled, SR, view, hand, ph);
+    const items = makeItems(r, view, hand);
+    data = { v, n, pts: filled, ph, w, h, hand, k: ph.address };
+    if (dur < (v.duration || 0)) items.push({ title: '참고', value: '', sub: '', ok: true, tip: `영상이 길어서 앞 ${MAX_SEC}초만 분석했어요.` });
+    showResult(items);
+  } catch (e) { console.error(e); showErr(e.message || '분석 중 문제가 생겼어요.'); }
+}
+
+function showResult(items) {
+  $('prog').style.display = 'none';
+  const scored = items.filter(i => i.value);
+  const good = scored.filter(i => i.ok).length;
+  $('scoreN').textContent = `${good} / ${scored.length}`;
+  $('scoreT').textContent = good === scored.length ? '전부 좋아요!' : '항목이 좋아요';
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  $('items').innerHTML = items.map(i => `<div class="it ${i.ok ? 'ok' : 'no'}"><h3>${i.ok ? '좋아요 · ' : '고칠 점 · '}${esc(i.title)}</h3><div class="v">${esc(i.value)}</div>${i.sub ? `<div class="s">${esc(i.sub)}</div>` : ''}<div class="t">${esc(i.tip)}</div></div>`).join('');
+  const cv = $('view'); cv.width = data.w; cv.height = data.h;
+  $('scrub').max = data.n - 1;
+  $('result').style.display = 'block';
+  goTo(data.ph.address);
+  $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+function phaseName(k) {
+  const { address: a, top: t, impact: i } = data.ph;
+  return k < a ? ['어드레스 전', '#ffffff'] : k < t ? ['백스윙', '#38bdf8'] : k === t ? ['백스윙 탑', '#f87171'] : k < i ? ['다운스윙', '#fb923c'] : k <= i + 1 ? ['임팩트', '#4ade80'] : ['팔로스루', '#e5e7eb'];
+}
+
+function drawFrame(k) {
+  data.k = k; $('scrub').value = k;
+  const cv = $('view'), g = cv.getContext('2d'), p = data.pts[k], a = data.pts[data.ph.address];
+  const u = data.w / 360;   // 화면 크기에 맞춘 선 굵기
+  g.drawImage(data.v, 0, 0, data.w, data.h);
+  const sw = Math.hypot(a[J.L_SH][0] - a[J.R_SH][0], a[J.L_SH][1] - a[J.R_SH][1]);
+  g.lineWidth = 2 * u; g.strokeStyle = '#ffd23f';
+  g.beginPath(); g.arc(a[J.NOSE][0], a[J.NOSE][1], sw * 0.25, 0, 7); g.stroke();
+  if (k > data.ph.address) {
+    g.strokeStyle = '#d946ef'; g.lineWidth = 2.5 * u; g.beginPath();
+    for (let i = data.ph.address; i <= k; i++) { const q = data.pts[i], x = (q[J.L_WR][0] + q[J.R_WR][0]) / 2, y = (q[J.L_WR][1] + q[J.R_WR][1]) / 2; i === data.ph.address ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.strokeStyle = '#fff'; g.lineWidth = 3 * u; g.lineCap = 'round';
+  for (const [x, y] of BONES) { g.beginPath(); g.moveTo(p[x][0], p[x][1]); g.lineTo(p[y][0], p[y][1]); g.stroke(); }
+  const sh = [(p[J.L_SH][0] + p[J.R_SH][0]) / 2, (p[J.L_SH][1] + p[J.R_SH][1]) / 2], hp = [(p[J.L_HIP][0] + p[J.R_HIP][0]) / 2, (p[J.L_HIP][1] + p[J.R_HIP][1]) / 2];
+  g.strokeStyle = '#22c55e'; g.beginPath(); g.moveTo(hp[0], hp[1]); g.lineTo(sh[0], sh[1]); g.stroke();
+  g.fillStyle = '#ff7a00';
+  for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { g.beginPath(); g.arc(p[j][0], p[j][1], 3.5 * u, 0, 7); g.fill(); }
+  const m = frameMetrics(p, data.hand), [nm, col] = phaseName(k);
+  const lines = [nm, `척추 ${Math.round(m.spine)}°`, `리드팔 ${Math.round(m.leadArm)}°`, `무릎 ${Math.round(m.knee)}°`];
+  const fs = 14 * u; g.font = `700 ${fs}px "Noto Sans KR", sans-serif`;
+  g.fillStyle = '#000a'; g.fillRect(6 * u, 6 * u, 120 * u, (lines.length * 1.4 + 0.6) * fs);
+  lines.forEach((t, n) => { g.fillStyle = n ? '#fff' : col; g.fillText(t, 12 * u, 6 * u + (n + 1.1) * 1.4 * fs); });
+}
+
+async function goTo(k) { await seek(data.v, k / SR + 0.001); drawFrame(k); }
+function loop() {
+  const step = () => {
+    if (!playing) return;
+    const t = data.v.currentTime;
+    if (data.v.ended || t >= (data.n - 1) / SR) { data.v.currentTime = 0; }
+    drawFrame(Math.min(data.n - 1, Math.round(data.v.currentTime * SR)));
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+function setPlay(on) {
+  if (!data) return;
+  playing = on; $('play').textContent = on ? '❚❚ 멈춤' : '▶ 재생'; cancelAnimationFrame(raf);
+  if (on) { data.v.playbackRate = speed; data.v.play().then(loop).catch(() => { playing = false; $('play').textContent = '▶ 재생'; }); }
+  else data.v.pause();
+}
+
+{
+  $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) analyze(f); e.target.value = ''; });
+  $('play').addEventListener('click', () => setPlay(!playing));
+  $('scrub').addEventListener('input', e => { setPlay(false); goTo(+e.target.value); });
+  $('jump').addEventListener('click', e => { const p = e.target.dataset.p; if (p) { setPlay(false); goTo(data.ph[p]); } });
+  $('speed').addEventListener('click', e => { const s = e.target.dataset.s; if (!s) return; speed = +s; if (data) data.v.playbackRate = speed;
+    for (const b of $('speed').querySelectorAll('button')) b.classList.toggle('on', b === e.target); });
+  $('again').addEventListener('click', () => { setPlay(false); $('setup').scrollIntoView(); $('file').click(); });
+}
+</script>
+</body>
+</html>
