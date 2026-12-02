@@ -113,7 +113,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
         <circle cx="130" cy="140" r="5" fill="#fff" stroke="var(--line)"/>
       </svg>
       <b>스윙 영상 고르기</b>
-      <small>갤러리에서 고르거나 바로 찍어도 돼요 · 한 번의 스윙, 20초 이내</small>
+      <small>갤러리에서 고르거나 바로 찍어도 돼요 · 스윙 한 번, 15초 이내로 짧을수록 빨라요</small>
     </label>
     <div class="prog" id="prog"><div class="bar"><i id="barI"></i></div><div id="progT">준비 중...</div></div>
     <p class="err" id="err"></p>
@@ -164,31 +164,101 @@ import { J, BONES, fillMissing, findPhases, evaluate, makeItems, frameMetrics } 
 
 const $ = id => document.getElementById(id);
 const SR = 30;          // 1초에 30장 분석
-const MAX_SEC = 20;
-const MAX_W = 640;
+const MAX_SEC = 15;
+const MAX_W = 540;
 let landmarker = null, data = null, playing = false, speed = 0.5, raf = 0, oldUrl = null;
 
 function setProg(p, t) { $('prog').style.display = 'block'; $('barI').style.width = (p * 100).toFixed(1) + '%'; $('progT').textContent = t; }
 function showErr(m) { $('err').textContent = m; $('err').style.display = 'block'; $('prog').style.display = 'none'; }
 
-async function loadModel() {
-  if (landmarker) return landmarker;
-  const res = await fetch('pose_landmarker_full.task');
-  if (!res.ok) throw new Error('AI 모델을 받지 못했어요. 인터넷 연결을 확인해 주세요.');
-  const total = +res.headers.get('Content-Length') || 9398198;
+async function fetchWithProgress(url, size, from, to, label) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('AI 파일을 받지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');
+  const total = +res.headers.get('Content-Length') || size;
   const reader = res.body.getReader(); const chunks = []; let got = 0;
   for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length;
-    setProg(Math.min(got / total, 1) * 0.3, `AI 모델 받는 중... ${(got / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB (처음 한 번만)`); }
+    setProg(from + (to - from) * Math.min(got / total, 1), `${label} ${(got / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`); }
   const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
-  setProg(0.3, 'AI 준비 중...');
-  const fs = await FilesetResolver.forVisionTasks(new URL('wasm', location.href).href);
-  const make = d => PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetBuffer: buf, delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
-  try { landmarker = await make('GPU'); } catch { landmarker = await make('CPU'); }
+  return buf;
+}
+
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+
+async function loadModel() {
+  if (landmarker) return landmarker;
+  const model = await fetchWithProgress('pose_landmarker_full.task', 9398198, 0, 0.12, 'AI 모델 받는 중... (처음 한 번만)');
+  const wasm = await fetchWithProgress('wasm/vision_wasm_internal.wasm', 14665716, 0.12, 0.27, 'AI 엔진 받는 중... (처음 한 번만)');
+  setProg(0.28, 'AI 켜는 중... (10~20초 걸릴 수 있어요)');
+  const fs = {
+    wasmLoaderPath: new URL('wasm/vision_wasm_internal.js', location.href).href,
+    wasmBinaryPath: URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' })),
+  };
+  const make = d => PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetBuffer: model, delegate: d }, runningMode: 'VIDEO', numPoses: 1 });
+  if (isIOS) landmarker = await make('CPU');
+  else { try { landmarker = await withTimeout(make('GPU'), 10000); } catch { setProg(0.29, 'AI 켜는 중... (다른 방식으로 다시 시도)'); landmarker = await make('CPU'); } }
+  setProg(0.3, 'AI 준비 완료');
   return landmarker;
 }
 
 function seek(v, t) {
   return new Promise(res => { const h = () => { v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; });
+}
+
+// 영상 한 장면 분석
+function detectOne(lm, cg, v, w, h, ms) {
+  cg.drawImage(v, 0, 0, w, h);
+  const r = lm.detectForVideo(cg.canvas, ms);
+  return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => [p.x * w, p.y * h, p.visibility ?? 1]) : null;
+}
+
+// 빠른 방법: 영상을 재생하면서 나오는 장면을 바로바로 분석
+// 느린 폰을 위한 예비 방법: 장면마다 멈춰서 분석
+async function extract(v, lm, w, h, dur, n) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const cg = c.getContext('2d', { willReadFrequently: true });
+  const t0 = performance.now();
+  const eta = f => { const el = (performance.now() - t0) / 1000, left = f > 0.05 ? el / f - el : 0;
+    return left > 1 ? ` · 약 ${Math.ceil(left)}초 남음` : ''; };
+  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+    const samples = [];
+    let lastMs = 0;
+    await seek(v, 0);
+    v.playbackRate = 0.5;
+    await new Promise((done, fail) => {
+      let fin = false;
+      const finish = () => { if (!fin) { fin = true; v.pause(); done(); } };
+      const cb = (now, meta) => {
+        if (fin) return;
+        const t = meta.mediaTime;
+        if (t > dur) return finish();
+        const ms = Math.max(lastMs + 1, Math.round(t * 1000) + 1); lastMs = ms;
+        try { samples.push([t, detectOne(lm, cg, v, w, h, ms)]); } catch (e) { fin = true; v.pause(); return fail(e); }
+        setProg(0.3 + 0.7 * Math.min(1, t / dur), `스윙 분석 중... ${Math.round(Math.min(1, t / dur) * 100)}%${eta(t / dur)}`);
+        v.requestVideoFrameCallback(cb);
+      };
+      v.requestVideoFrameCallback(cb);
+      v.onended = finish;
+      v.play().catch(fail);
+    });
+    if (samples.length >= n * 0.4) {
+      // 고른 간격(1/30초)으로 맞추기: 가장 가까운 장면을 사용
+      const out = []; let j = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / SR;
+        while (j + 1 < samples.length && Math.abs(samples[j + 1][0] - t) <= Math.abs(samples[j][0] - t)) j++;
+        out.push(Math.abs(samples[j][0] - t) <= 2 / SR ? samples[j][1] : null);
+      }
+      return out;
+    }
+  }
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    await seek(v, i / SR);
+    pts.push(detectOne(lm, cg, v, w, h, Math.round(i * 1000 / SR) + 1 + 100000));
+    setProg(0.3 + 0.7 * (i + 1) / n, `스윙 분석 중... ${Math.round((i + 1) / n * 100)}%${eta((i + 1) / n)}`);
+  }
+  return pts;
 }
 
 async function analyze(file) {
@@ -209,16 +279,8 @@ async function analyze(file) {
     const s = Math.min(1, MAX_W / v.videoWidth);
     const w = Math.round(v.videoWidth * s), h = Math.round(v.videoHeight * s);
     const n = Math.floor(dur * SR);
-    const pts = [];
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const cg = c.getContext('2d', { willReadFrequently: true });
-    for (let i = 0; i < n; i++) {
-      await seek(v, i / SR);
-      cg.drawImage(v, 0, 0, w, h);
-      const r = lm.detectForVideo(c, Math.round(i * 1000 / SR) + 1);
-      pts.push(r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => [p.x * w, p.y * h, p.visibility ?? 1]) : null);
-      setProg(0.3 + 0.7 * (i + 1) / n, `스윙 분석 중... ${i + 1} / ${n}`);
-    }
+    const pts = await extract(v, lm, w, h, dur, n);
+    await seek(v, 0);
     const filled = fillMissing(pts);
     const ph = findPhases(filled);
     const r = evaluate(filled, SR, view, hand, ph);
