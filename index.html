@@ -46,7 +46,7 @@ main{max-width:720px;margin:-52px auto 0;padding:0 max(4vw,12px) 40px;position:r
 .prog{display:none}
 .bar{height:12px;background:var(--bg);border-radius:99px;overflow:hidden;margin:10px 0 6px}
 .bar i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}
-.err{display:none;color:var(--bad);font-weight:500}
+.err{display:none;color:var(--bad);font-weight:500;overflow-wrap:anywhere}
 #result{display:none}
 .stage{position:relative;background:#000;border-radius:14px;overflow:hidden}
 #view{display:block;width:100%;height:auto;max-height:82vh;object-fit:contain;margin:auto}
@@ -234,15 +234,19 @@ function seek(v, t) {
 }
 
 // 영상 한 장면 분석
+// AI는 영상이 바뀌어도 시간이 계속 늘어나야 해서, 영상마다 시작 시간을 뒤로 밀어줌
+let tsOffset = 0, lastTs = 0;
 function detectOne(lm, cg, v, w, h, ms) {
   cg.drawImage(v, 0, 0, w, h);
-  const r = lm.detectForVideo(cg.canvas, ms);
+  const ts = Math.max(lastTs + 1, tsOffset + ms); lastTs = ts;
+  const r = lm.detectForVideo(cg.canvas, ts);
   return r.landmarks && r.landmarks[0] ? r.landmarks[0].map(p => [p.x * w, p.y * h, p.visibility ?? 1]) : null;
 }
 
 // 빠른 방법: 영상을 재생하면서 나오는 장면을 바로바로 분석
 // 느린 폰을 위한 예비 방법: 장면마다 멈춰서 분석
 async function extract(v, lm, w, h, dur, n) {
+  tsOffset = lastTs + 1000;
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const cg = c.getContext('2d', { willReadFrequently: true });
   const t0 = performance.now();
