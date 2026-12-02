@@ -215,7 +215,11 @@ async function loadModel() {
 }
 
 function seek(v, t) {
-  return new Promise(res => { const h = () => { v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; });
+  // 사파리에서 'seeked' 신호가 안 오는 경우를 대비해 3초 뒤엔 그냥 진행
+  return new Promise(res => {
+    let done = false; const fin = () => { if (!done) { done = true; v.removeEventListener('seeked', fin); res(); } };
+    v.addEventListener('seeked', fin); setTimeout(fin, 3000); v.currentTime = t;
+  });
 }
 
 // 영상 한 장면 분석
@@ -296,8 +300,20 @@ async function analyze(file) {
     document.body.appendChild(v);
     step(`영상 열기: ${file.type || '형식 모름'}, ${(file.size / 1048576).toFixed(1)}MB`);
     v.src = oldUrl = URL.createObjectURL(file);
-    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('영상을 열 수 없어요. 다른 영상으로 해 볼래요?')); });
-    try { await v.play(); v.pause(); } catch {}
+    // 아이폰은 재생 전에는 영상을 미리 읽지 않아서, 정보(길이·크기)만 받고 바로 재생을 걸어 읽게 만듦
+    const waitEv = (evs, ms, msg) => new Promise((ok, no) => {
+      if (evs.includes('loadedmetadata') && v.readyState >= 1) return ok();
+      if (evs.includes('loadeddata') && v.readyState >= 2) return ok();
+      const t = setTimeout(() => no(new Error(msg)), ms);
+      for (const e of evs) v.addEventListener(e, () => { clearTimeout(t); ok(); }, { once: true });
+      v.addEventListener('error', () => { clearTimeout(t); no(new Error('영상을 열 수 없어요. 다른 영상으로 해 볼래요?')); }, { once: true });
+    });
+    v.load();
+    await waitEv(['loadedmetadata'], 20000, '영상 정보를 읽지 못했어요. 다른 영상으로 해 볼래요?');
+    step('영상 정보 읽음');
+    try { await v.play(); } catch (e) { log('재생 시작 실패: ' + e.message); }
+    await waitEv(['loadeddata', 'canplay', 'playing'], 20000, '영상을 읽지 못했어요. 사진 앱에서 영상을 짧게 잘라서 다시 해 볼래요?');
+    v.pause();
     step(`영상 열림: ${v.videoWidth}x${v.videoHeight}, ${(v.duration || 0).toFixed(1)}초`);
     const dur = Math.min(v.duration || 0, MAX_SEC);
     if (!dur) throw new Error('영상 길이를 읽지 못했어요.');
