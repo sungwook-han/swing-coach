@@ -49,13 +49,23 @@ main{max-width:720px;margin:-52px auto 0;padding:0 max(4vw,12px) 40px;position:r
 .err{display:none;color:var(--bad);font-weight:500}
 #result{display:none}
 .stage{position:relative;background:#000;border-radius:14px;overflow:hidden}
-#view{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;margin:auto}
+#view{display:block;width:100%;height:auto;max-height:82vh;object-fit:contain;margin:auto}
+@media(max-width:600px){#vcard{margin-inline:calc(-1 * max(4vw,12px));border-radius:0;padding:0 0 12px}#vcard .stage{border-radius:0}#vcard .ctrl,#vcard .legend{padding-inline:12px}}
+#vcard.big{position:fixed;inset:0;z-index:50;margin:0;border-radius:0;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 calc(8px + env(safe-area-inset-bottom))}
+#vcard.big .stage{flex:1 1 auto;border-radius:0;display:flex}
+#vcard.big #view{width:100%;height:100%;max-height:none}
+#vcard.big .legend{display:none}
+#vcard.big .ctrl{padding-inline:10px}
+#vcard.big button{background:#1e1e1e;color:#fff;border-color:#444}
+#vcard.big button.on,#vcard.big button.main{background:var(--green);border-color:var(--green)}
+#vcard.big .note{color:#bbb}
+body.lock{overflow:hidden}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
 button{font:inherit;min-height:44px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
 button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--flag)}
 button.on{background:var(--green);color:#fff;border-color:var(--green)}
 button.main{background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
-#scrub{flex:1 1 200px;accent-color:var(--green);height:44px}
+#scrub{flex:1 1 100px;accent-color:var(--green);height:44px}
 .score{display:flex;align-items:baseline;gap:10px;margin:4px 0 12px}
 .score b{font-family:"Black Han Sans",sans-serif;font-size:clamp(40px,10vw,56px);font-weight:400;color:var(--green);line-height:1}
 :root[data-theme=dark] .score b{color:#6fd39a}
@@ -121,11 +131,12 @@ ul{padding-left:1.2em;margin:8px 0 0}
   </section>
 
   <section id="result">
-    <div class="card">
+    <div class="card" id="vcard">
       <div class="stage"><canvas id="view"></canvas></div>
       <div class="ctrl">
         <button class="main" id="play">▶ 재생</button>
         <input type="range" id="scrub" min="0" max="0" value="0" aria-label="장면 이동">
+        <button id="big">⛶ 크게 보기</button>
       </div>
       <div class="ctrl" id="jump">
         <button data-p="address">어드레스</button><button data-p="top">백스윙 탑</button><button data-p="impact">임팩트</button>
@@ -340,7 +351,9 @@ function showResult(items) {
   $('scoreT').textContent = good === scored.length ? '전부 좋아요!' : '항목이 좋아요';
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   $('items').innerHTML = items.map(i => `<div class="it ${i.ok ? 'ok' : 'no'}"><h3>${i.ok ? '좋아요 · ' : '고칠 점 · '}${esc(i.title)}</h3><div class="v">${esc(i.value)}</div>${i.sub ? `<div class="s">${esc(i.sub)}</div>` : ''}<div class="t">${esc(i.tip)}</div></div>`).join('');
-  const cv = $('view'); cv.width = data.w; cv.height = data.h;
+  const sc = Math.min(2.5, 1080 / data.w, (data.v.videoWidth || data.w) / data.w);
+  data.sc = Math.max(1, sc);
+  const cv = $('view'); cv.width = Math.round(data.w * data.sc); cv.height = Math.round(data.h * data.sc);
   $('scrub').max = data.n - 1;
   $('result').style.display = 'block';
   goTo(data.ph.address);
@@ -356,6 +369,7 @@ function drawFrame(k) {
   data.k = k; $('scrub').value = k;
   const cv = $('view'), g = cv.getContext('2d'), p = data.pts[k], a = data.pts[data.ph.address];
   const u = data.w / 360;   // 화면 크기에 맞춘 선 굵기
+  g.setTransform(data.sc, 0, 0, data.sc, 0, 0);
   g.drawImage(data.v, 0, 0, data.w, data.h);
   const sw = Math.hypot(a[J.L_SH][0] - a[J.R_SH][0], a[J.L_SH][1] - a[J.R_SH][1]);
   g.lineWidth = 2 * u; g.strokeStyle = '#ffd23f';
@@ -403,6 +417,10 @@ function setPlay(on) {
   $('jump').addEventListener('click', e => { const p = e.target.dataset.p; if (p) { setPlay(false); goTo(data.ph[p]); } });
   $('speed').addEventListener('click', e => { const s = e.target.dataset.s; if (!s) return; speed = +s; if (data) data.v.playbackRate = speed;
     for (const b of $('speed').querySelectorAll('button')) b.classList.toggle('on', b === e.target); });
+  const setBig = on => { $('vcard').classList.toggle('big', on); document.body.classList.toggle('lock', on); $('big').textContent = on ? '✕ 닫기' : '⛶ 크게 보기'; };
+  $('big').addEventListener('click', () => setBig(!$('vcard').classList.contains('big')));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setBig(false); });
+  $('again').addEventListener('click', () => setBig(false));
   $('again').addEventListener('click', () => { setPlay(false); $('setup').scrollIntoView(); $('file').click(); });
 }
 </script>
