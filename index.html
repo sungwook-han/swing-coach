@@ -42,6 +42,31 @@ main{max-width:720px;margin:-52px auto 0;padding:0 max(4vw,12px) 40px;position:r
 .pick b{font-size:18px}
 .pick small{color:var(--mute)}
 #file,#pfile{position:absolute;opacity:0;width:1px;height:1px}
+.camBtn{display:flex;align-items:center;gap:14px;width:100%;margin-top:10px;padding:14px 16px;border-radius:16px;background:var(--green);color:#fff;border:0;text-align:left}
+.camBtn svg{width:34px;height:34px;flex:none}
+.camBtn b{display:block;font-size:18px}.camBtn small{display:block;opacity:.85;font-size:13px;line-height:1.4}
+#cam{position:fixed;inset:0;z-index:60;background:#000;color:#fff;display:flex;flex-direction:column}
+#cam[hidden]{display:none}
+.camStage{position:relative;flex:1 1 auto;min-height:0}
+.camStage video,.camStage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#cam.mirror .camStage video,#cam.mirror .camStage canvas{transform:scaleX(-1)}
+#camCount{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:400 clamp(96px,30vw,180px)/1 "Black Han Sans",sans-serif;text-shadow:0 4px 24px #000a;pointer-events:none}
+.camTop{position:absolute;top:calc(12px + env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
+#camChip{background:#000b;border-radius:99px;padding:8px 16px;font-weight:700;font-size:15px;border:2px solid #fbbf24;text-align:center}
+#camChip.ok{border-color:#4ade80}
+#cam.rec #camChip{border-color:#ef4444;background:#7f1d1dcc}
+.camBot{padding:10px 12px calc(14px + env(safe-area-inset-bottom));background:#000}
+.camLen{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:10px}
+.camLen span{color:#bbb;font-size:14px}
+#cam button{background:#1e1e1e;color:#fff;border-color:#444}
+#cam .camLen button.on{background:var(--green);border-color:var(--green)}
+.camRow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.camRow #camClose{justify-self:end}.camRow #camFlip{justify-self:start}
+#cam .recBtn{width:76px;height:76px;border-radius:50%;border:4px solid #fff;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
+.recBtn i{display:block;width:56px;height:56px;border-radius:50%;background:#ef4444;transition:all .2s}
+#cam.rec .recBtn i{width:30px;height:30px;border-radius:6px}
+.recBtn:disabled{opacity:.7}
+@media(prefers-reduced-motion:reduce){.recBtn i{transition:none}}
 #pfile:focus-visible+.pick{outline:3px solid var(--flag)}
 .pick2{padding:16px;min-height:44px}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
@@ -135,8 +160,12 @@ ul{padding-left:1.2em;margin:8px 0 0}
         <circle cx="130" cy="140" r="5" fill="#fff" stroke="var(--line)"/>
       </svg>
       <b>스윙 영상 고르기</b>
-      <small>갤러리에서 고르거나 바로 찍어도 돼요 · 스윙 한 번, 15초 이내로 짧을수록 빨라요</small>
+      <small>갤러리에 있는 영상 · 스윙 한 번, 15초 이내로 짧을수록 빨라요</small>
     </label>
+    <button class="camBtn" id="camOpen" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 10l6-3v10l-6-3z" fill="currentColor"/><circle cx="9" cy="12" r="2.5" fill="currentColor"/></svg>
+      <span><b>직접 촬영하기</b><small>폰을 세워 두면 카운트다운 후 자동으로 찍고 바로 분석해요</small></span>
+    </button>
     <div class="prog" id="prog"><div class="bar"><i id="barI"></i></div><div id="progT">준비 중...</div></div>
     <p class="err" id="err"></p>
     <details id="diag" style="display:none;margin-top:10px"><summary class="note">진단 정보 (문제가 있으면 이 화면을 캡처해 주세요)</summary><pre id="diagT" class="note" style="white-space:pre-wrap;font-size:12px;margin:6px 0 0"></pre></details>
@@ -166,7 +195,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
       <div class="score"><b id="scoreN"></b><span id="scoreT"></span></div>
       <div class="items" id="items"></div>
       <p class="note">기준값은 일반적인 참고치예요. 카메라 각도나 옷, 조명에 따라 오차가 있을 수 있어요.</p>
-      <button id="again">다른 영상 분석하기</button>
+      <div class="ctrl"><button id="again">다른 영상 분석하기</button><button id="saveClip" style="display:none">촬영한 영상 저장</button></div>
     </div>
     <div class="card" id="cmpCard">
       <h2 style="font-size:28px">프로와 비교하기</h2>
@@ -202,6 +231,15 @@ ul{padding-left:1.2em;margin:8px 0 0}
     </ul>
   </section>
 </main>
+
+<div id="cam" hidden>
+  <div class="camStage"><video id="camV" playsinline muted autoplay></video><canvas id="camC"></canvas><div id="camCount" aria-live="polite"></div></div>
+  <div class="camTop"><span id="camChip">카메라 켜는 중...</span></div>
+  <div class="camBot">
+    <div class="camLen" id="camLen"><span>녹화 시간</span><button data-s="3">3초</button><button data-s="5" class="on">5초</button><button data-s="8">8초</button></div>
+    <div class="camRow"><button id="camFlip" type="button">카메라 전환</button><button id="camRec" class="recBtn" type="button" aria-label="녹화 시작"><i></i></button><button id="camClose" type="button">닫기</button></div>
+  </div>
+</div>
 
 <script type="module">
 import { PoseLandmarker, FilesetResolver } from './vision_bundle.mjs';
@@ -336,7 +374,7 @@ async function extract(v, lm, w, h, dur, n) {
 }
 
 // 영상 파일을 열어서 분석 (내 영상, 프로 영상 둘 다 이 함수를 씀)
-async function runAnalysis(file, view, hand) {
+async function runAnalysis(file, view, hand, knownDur) {
   const lm = await loadModel();
   const v = document.createElement('video');
   v.muted = true; v.playsInline = true; v.preload = 'auto';
@@ -362,7 +400,9 @@ async function runAnalysis(file, view, hand) {
     await waitEv(['loadeddata', 'canplay', 'playing'], 20000, '영상을 읽지 못했어요. 사진 앱에서 영상을 짧게 잘라서 다시 해 볼래요?');
     v.pause();
     step(`영상 열림: ${v.videoWidth}x${v.videoHeight}, ${(v.duration || 0).toFixed(1)}초`);
-    const dur = Math.min(v.duration || 0, MAX_SEC);
+    // 브라우저로 녹화한 영상은 길이를 '무한대'로 알려주는 경우가 있어서 녹화 시간으로 대신함
+    const vd = isFinite(v.duration) && v.duration > 0 ? v.duration : (knownDur || 0);
+    const dur = Math.min(vd, MAX_SEC);
     if (!dur) throw new Error('영상 길이를 읽지 못했어요.');
     const s = Math.min(1, MAX_W / v.videoWidth);
     const w = Math.round(v.videoWidth * s), h = Math.round(v.videoHeight * s);
@@ -372,18 +412,19 @@ async function runAnalysis(file, view, hand) {
     const filled = fillMissing(pts);
     const ph = findPhases(filled);
     const r = evaluate(filled, SR, view, hand, ph);
-    return { v, n, pts: filled, ph, w, h, hand, view, r, cut: dur < (v.duration || 0), release };
+    return { v, n, pts: filled, ph, w, h, hand, view, r, cut: dur < vd - 0.05, release, file };
   } catch (e) { release(); throw e; }
 }
 
-async function analyze(file) {
+async function analyze(file, knownDur) {
   usePT('');
   $('err').style.display = 'none'; $('result').style.display = 'none';
   const view = document.querySelector('[name=view]:checked').value;
   const hand = document.querySelector('[name=hand]:checked').value;
   try {
     if (data) setPlay(false);
-    const d = await runAnalysis(file, view, hand);
+    const d = await runAnalysis(file, view, hand, knownDur);
+    d.recorded = !!knownDur;
     if (data) data.release();
     clearCompare();
     data = d; data.k = d.ph.address;
@@ -407,6 +448,7 @@ function showResult(items) {
   const cv = $('view'); cv.width = Math.round(data.w * data.sc); cv.height = Math.round(data.h * data.sc);
   $('scrub').max = data.n - 1;
   $('cmpView').textContent = data.view === 'side' ? '측면' : '정면';
+  $('saveClip').style.display = data.recorded ? '' : 'none';
   $('result').style.display = 'block';
   goTo(data.ph.address);
   $('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -584,6 +626,140 @@ async function analyzePro(file) {
   finally { usePT(''); }
 }
 
+// ---------------- 직접 촬영 ----------------
+const cam = { stream: null, facing: 'environment', secs: 5, busy: false, rec: null, actx: null, lock: null, chk: 0 };
+
+function beep(freq = 880, ms = 120) {
+  try {
+    const a = cam.actx; if (!a) return;
+    const o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(a.destination);
+    g.gain.setValueAtTime(0.25, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + ms / 1000);
+    o.start(); o.stop(a.currentTime + ms / 1000);
+  } catch {}
+}
+function camMsg(t, ok) { $('camChip').textContent = t; $('camChip').classList.toggle('ok', !!ok); }
+
+async function startStream() {
+  if (cam.stream) for (const t of cam.stream.getTracks()) t.stop();
+  cam.stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+    video: { facingMode: { ideal: cam.facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
+  const v = $('camV'); v.srcObject = cam.stream; await v.play().catch(() => {});
+  $('cam').classList.toggle('mirror', cam.facing === 'user');
+}
+
+async function openCam() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+    showErr('이 브라우저에서는 카메라를 쓸 수 없어요. 카톡 안에서 열었다면 오른쪽 아래 메뉴에서 "Safari로 열기"(갤럭시는 "다른 브라우저로 열기")를 눌러 주세요.');
+    return;
+  }
+  $('err').style.display = 'none';
+  try { cam.actx = cam.actx || new (window.AudioContext || window.webkitAudioContext)(); cam.actx.resume(); } catch {}
+  $('cam').hidden = false; document.body.classList.add('lock');
+  camMsg('카메라 켜는 중...');
+  try { await startStream(); }
+  catch (e) {
+    closeCam();
+    showErr(e && e.name === 'NotAllowedError'
+      ? '카메라 권한이 막혀 있어요. 아이폰은 설정 > Safari(또는 Chrome) > 카메라에서 "허용"으로 바꾸고 다시 시도해 주세요.'
+      : '카메라를 켜지 못했어요: ' + (e && e.message));
+    return;
+  }
+  try { cam.lock = await navigator.wakeLock.request('screen'); } catch {}
+  camMsg('AI 준비 중... (처음 한 번만)');
+  usePT('');
+  loadModel().then(() => { $('prog').style.display = 'none'; bodyCheck(); }).catch(() => camMsg('몸 전체가 화면에 들어오게 서 주세요'));
+}
+
+function closeCam() {
+  clearTimeout(cam.chk); cam.chk = 0;
+  if (cam.rec && cam.rec.state !== 'inactive') { cam.cancel = true; cam.rec.stop(); }
+  if (cam.stream) for (const t of cam.stream.getTracks()) t.stop();
+  cam.stream = null; cam.busy = false;
+  try { cam.lock && cam.lock.release(); } catch {} cam.lock = null;
+  $('cam').hidden = true; document.body.classList.remove('lock');
+  $('camCount').textContent = ''; $('camRec').disabled = false;
+  const c = $('camC'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
+}
+
+// 전신이 화면에 다 들어왔는지 0.3초마다 확인 (녹화 중에는 쉼)
+function bodyCheck() {
+  if ($('cam').hidden) return;
+  const v = $('camV');
+  if (!cam.busy && landmarker && v.videoWidth) {
+    const w = 256, h = Math.round(v.videoHeight * w / v.videoWidth);
+    const c = bodyCheck.c || (bodyCheck.c = document.createElement('canvas'));
+    c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h);
+    const ts = Math.max(lastTs + 1, Math.round(performance.now())); lastTs = ts;
+    let lm = null;
+    try { const r = landmarker.detectForVideo(c, ts); lm = r.landmarks && r.landmarks[0]; } catch {}
+    const o = $('camC'); o.width = v.videoWidth; o.height = v.videoHeight;
+    const g = o.getContext('2d'); g.clearRect(0, 0, o.width, o.height);
+    if (!lm) camMsg('사람이 안 보여요. 카메라 앞에 서 주세요');
+    else {
+      const seen = i => lm[i].visibility > 0.5 && lm[i].x > 0.01 && lm[i].x < 0.99 && lm[i].y > 0.01 && lm[i].y < 0.99;
+      const P = lm.map(q => [q.x * o.width, q.y * o.height]);
+      const ok = [0, 11, 12, 23, 24, 27, 28].every(seen);
+      g.strokeStyle = ok ? '#4ade80' : '#fbbf24'; g.lineWidth = Math.max(3, o.width / 200); g.lineCap = 'round';
+      for (const [a, b] of BONES) { g.beginPath(); g.moveTo(P[a][0], P[a][1]); g.lineTo(P[b][0], P[b][1]); g.stroke(); }
+      if (ok) camMsg('전신이 잘 보여요 · 녹화 준비 완료', true);
+      else if (!seen(27) || !seen(28)) camMsg('발끝까지 보이게 조금 뒤로 가 주세요');
+      else if (!seen(0)) camMsg('머리가 잘렸어요. 카메라를 조금 멀리 두세요');
+      else camMsg('몸 전체가 화면에 들어오게 서 주세요');
+    }
+  }
+  cam.chk = setTimeout(bodyCheck, 300);
+}
+
+async function record() {
+  if (cam.busy || !cam.stream) return;
+  cam.busy = true; $('camRec').disabled = true;
+  const c = $('camC'); c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  // 자리 잡을 시간: 5초 카운트다운
+  for (let i = 5; i > 0; i--) {
+    if ($('cam').hidden) return;
+    $('camCount').textContent = i; camMsg('어드레스 자세로 준비하세요'); beep(660, 120);
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  if ($('cam').hidden) return;
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+  const type = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  const chunks = [];
+  const rec = cam.rec = new MediaRecorder(cam.stream, type ? { mimeType: type, videoBitsPerSecond: 8e6 } : undefined);
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => { rec.onstop = r; });
+  rec.start(250);
+  beep(1320, 250);
+  $('cam').classList.add('rec');
+  const t0 = performance.now();
+  for (let left = cam.secs; left > 0; left--) {
+    $('camCount').textContent = ''; camMsg(`녹화 중 · ${left}초 남음`, true);
+    await new Promise(r => setTimeout(r, 1000));
+    if ($('cam').hidden) break;
+  }
+  if (rec.state !== 'inactive') rec.stop();
+  await stopped;
+  $('cam').classList.remove('rec');
+  if (cam.cancel) { cam.cancel = false; return; }
+  beep(1320, 120); setTimeout(() => beep(1320, 120), 180);
+  const secs = (performance.now() - t0) / 1000;
+  const mime = (rec.mimeType || type || 'video/webm').split(';')[0];
+  const file = new File(chunks, `swing_${Date.now()}.${mime.includes('mp4') ? 'mp4' : 'webm'}`, { type: mime });
+  step(`촬영 완료: ${mime}, ${secs.toFixed(1)}초, ${(file.size / 1048576).toFixed(1)}MB`);
+  closeCam();
+  $('setup').scrollIntoView();
+  analyze(file, secs);
+}
+
+async function saveClip() {
+  const f = data && data.file; if (!f) return;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: '내 스윙' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
 async function goTo(k) { await seek(data.v, k / SR + 0.001); drawFrame(k); }
 function loop() {
   const step = () => {
@@ -603,6 +779,13 @@ function setPlay(on) {
 }
 
 {
+  $('camOpen').addEventListener('click', openCam);
+  $('camClose').addEventListener('click', closeCam);
+  $('camRec').addEventListener('click', record);
+  $('camFlip').addEventListener('click', async () => { if (cam.busy) return; cam.facing = cam.facing === 'user' ? 'environment' : 'user'; try { await startStream(); } catch (e) { camMsg('카메라 전환 실패'); } });
+  $('camLen').addEventListener('click', e => { const s = e.target.dataset.s; if (!s || cam.busy) return; cam.secs = +s;
+    for (const b of $('camLen').querySelectorAll('button')) b.classList.toggle('on', b === e.target); });
+  $('saveClip').addEventListener('click', saveClip);
   $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) analyze(f); e.target.value = ''; });
   $('pfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) analyzePro(f); e.target.value = ''; });
   $('cmode').addEventListener('click', e => { const m = e.target.dataset.m; if (m) setMode(m); });
