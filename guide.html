@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1d6b3a">
+<title>사용 방법 · 내 스윙 코치</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 옆에서 차근차근 알려주는 코치, 짧고 쉬운 말
+   IDEA: 연습장에 붙어 있는 안내판 (번호 매긴 단계 + 그림)
+   PICTURE: 위에서 내려다본 촬영 위치도
+   COLOUR and TYPE: 페어웨이 초록, 깃발 노랑 / Black Han Sans + Noto Sans KR
+   LAYOUT: 한 줄로 쌓이는 모바일 우선, 상단 목차 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f2,#0b1a10);--card:light-dark(#fff,#12261a);--ink:light-dark(#10231a,#eaf3ec);--mute:light-dark(#5b6d62,#9fb5a7);--green:#1d6b3a;--flag:#ffd23f;--bad:light-dark(#c2410c,#fb923c);--line:light-dark(#dfe7e1,#23402e);--soft:light-dark(#eef4ef,#173322)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.15;margin:0;text-wrap:balance}
+html{scroll-padding-top:64px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.top{background:var(--green);color:#fff;padding:18px max(5vw,16px) 26px}
+.top a.back{color:#fff;display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:none}
+.top h1{font-size:clamp(32px,7vw,46px);margin-top:4px}
+.top p{margin:6px 0 0;opacity:.92;max-width:34em}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:6px;overflow-x:auto;padding:8px max(4vw,12px);scrollbar-width:none}
+nav a{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;white-space:nowrap}
+nav a:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--flag)}
+main{max-width:720px;margin:0 auto;padding:16px max(4vw,12px) 48px}
+section{background:var(--card);border-radius:18px;padding:20px 18px;margin-bottom:16px;box-shadow:0 4px 18px #0b2a1614}
+section h2{font-size:clamp(24px,5.5vw,30px);margin-bottom:10px}
+h3{font-size:17px;margin:18px 0 6px}
+p{margin:0 0 10px}
+.steps{list-style:none;padding:0;margin:8px 0 0;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding:0 0 14px 46px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--green);color:#fff;font:400 18px/32px "Black Han Sans",sans-serif;text-align:center}
+.steps li::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:2px;background:var(--line)}
+.steps li:last-child::after{display:none}
+.steps li>b:first-child{display:block}
+ul{padding-left:1.2em;margin:6px 0 10px}
+li{margin-bottom:4px}
+.tip{background:var(--soft);border-radius:12px;padding:12px 14px;margin:10px 0}
+.tip b:first-child{color:var(--green)}
+:root[data-theme=dark] .tip b:first-child{color:#6fd39a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .tip b:first-child{color:#6fd39a}}
+.warn{border-left:5px solid var(--bad);background:var(--soft);border-radius:10px;padding:10px 14px;margin:10px 0}
+.fig{background:var(--soft);border-radius:14px;padding:10px;margin:10px 0}
+.fig svg{display:block;width:100%;height:auto}
+.fig figcaption{font-size:14px;color:var(--mute);text-align:center;margin-top:4px}
+figure{margin:0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:480px){.two{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:15px;margin:8px 0}
+th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}
+.crit td:last-child{white-space:nowrap;text-align:right}
+.lg td:first-child{white-space:nowrap;width:1%;padding-right:12px}
+.sw{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:6px}
+details{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card)}
+summary{cursor:pointer;padding:12px 14px;font-weight:700;min-height:44px;list-style:none;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";flex:none;width:22px;height:22px;border-radius:50%;background:var(--green);color:#fff;text-align:center;line-height:22px;font-weight:700}
+details[open] summary::before{content:"−"}
+details>div{padding:0 14px 12px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:14px;background:var(--green);color:#fff;font-weight:700;text-decoration:none;font-size:17px}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:600px){table{font-size:14px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="back" href="./">← 분석하러 가기</a>
+  <h1>사용 방법</h1>
+  <p>처음이라도 이 순서대로 따라 하면 돼요. 궁금한 부분만 위 목차에서 골라 봐도 좋아요.</p>
+</header>
+<nav aria-label="목차"><div class="scroll">
+  <a href="#what">무엇을 하나요</a><a href="#start">시작하기</a><a href="#place">촬영 위치</a><a href="#shoot">직접 촬영</a><a href="#gallery">갤러리 영상</a><a href="#result">결과 보기</a><a href="#pro">프로와 비교</a><a href="#faq">문제 해결</a><a href="#privacy">개인정보</a>
+</div></nav>
+<main>
+
+<section id="what">
+  <h2>이 앱은 무엇을 하나요</h2>
+  <p>골프 스윙 영상을 넣으면 AI가 몸의 관절 33곳을 찾아서 선으로 그려 주고, 자세를 숫자로 분석해 줘요.</p>
+  <ul>
+    <li><b>템포</b>: 백스윙과 다운스윙 시간의 비율</li>
+    <li><b>머리 고정</b>: 스윙 중에 머리가 얼마나 움직이는지, 임팩트 때 머리를 드는지(헤드업)</li>
+    <li><b>팔·무릎·척추 각도</b>: 백스윙 탑에서 팔이 펴졌는지, 무릎을 얼마나 굽혔는지, 상체 숙인 각도를 유지하는지</li>
+    <li><b>골반·어깨</b>: 백스윙 때 골반이 옆으로 밀리는지, 어깨가 충분히 도는지</li>
+    <li><b>프로와 비교</b>: 좋아하는 프로 영상과 같은 순간끼리 맞춰서 겹쳐 보기</li>
+  </ul>
+  <div class="tip"><b>영상은 폰 밖으로 나가지 않아요.</b> 분석은 전부 내 폰 안에서 이루어지고, 어떤 서버에도 올라가지 않아요.</div>
+</section>
+
+<section id="start">
+  <h2>시작하기</h2>
+  <ol class="steps">
+    <li><b>사파리나 크롬에서 열기</b>링크를 받으면 사파리(아이폰) 또는 크롬·삼성 인터넷(갤럭시)에서 열어 주세요. 앱 설치나 회원가입은 필요 없어요.</li>
+    <li><b>카톡에서 열었다면 브라우저로 옮기기</b>카톡 안에서 바로 열면 카메라가 안 될 수 있어요. 오른쪽 아래(또는 위) <b>⋯ 메뉴 → "Safari로 열기"</b>를 눌러 주세요. 갤럭시는 <b>"다른 브라우저로 열기"</b>예요.</li>
+    <li><b>처음 한 번은 와이파이에서</b>처음 분석할 때 AI 파일(약 23MB)을 한 번 받아요. 두 번째부터는 저장된 걸 써서 빨라요.</li>
+    <li><b>홈 화면에 추가하면 앱처럼 쓸 수 있어요</b>아이폰 사파리: 아래 가운데 <b>공유 버튼 → "홈 화면에 추가"</b><br>갤럭시 크롬: 오른쪽 위 <b>⋮ → "홈 화면에 추가"</b> · 삼성 인터넷: <b>≡ → "현재 페이지 추가" → 홈 화면</b></li>
+  </ol>
+</section>
+
+<section id="place">
+  <h2>촬영 위치 잡기</h2>
+  <p>분석이 정확하려면 <b>어디서 찍느냐</b>가 제일 중요해요. 두 가지 방향 중 하나를 골라서 찍고, 앱에서도 같은 방향을 골라 주세요.</p>
+  <figure class="fig">
+    <svg viewBox="0 0 360 230" role="img" aria-label="위에서 내려다본 촬영 위치. 정면은 골퍼 가슴 쪽 정면, 측면은 골퍼 등 뒤에서 타깃 방향">
+      <rect x="0" y="0" width="360" height="230" rx="10" fill="#2f8a4e"/>
+      <path d="M60 120 H330" stroke="#fff" stroke-width="2" stroke-dasharray="6 6" opacity=".7"/>
+      <path d="M318 112 L334 120 L318 128" fill="none" stroke="#fff" stroke-width="3"/>
+      <text x="292" y="108" fill="#fff" font-size="13" font-weight="700">타깃</text>
+      <circle cx="180" cy="120" r="6" fill="#fff"/>
+      <ellipse cx="180" cy="84" rx="26" ry="14" fill="#10231a"/>
+      <circle cx="180" cy="84" r="9" fill="#f2c9a0"/>
+      <text x="212" y="78" fill="#fff" font-size="13" font-weight="700">골퍼</text>
+      <g transform="translate(180,190)"><rect x="-14" y="-10" width="28" height="20" rx="4" fill="#ffd23f"/><circle cx="0" cy="0" r="5" fill="#10231a"/></g>
+      <path d="M180 176 L180 104" stroke="#ffd23f" stroke-width="2" stroke-dasharray="4 4"/>
+      <text x="200" y="196" fill="#ffd23f" font-size="14" font-weight="700">① 정면</text>
+      <text x="200" y="213" fill="#fff" font-size="12">가슴과 마주 보게, 3~4m</text>
+      <g transform="translate(36,84)"><rect x="-14" y="-10" width="28" height="20" rx="4" fill="#ffd23f"/><circle cx="0" cy="0" r="5" fill="#10231a"/></g>
+      <path d="M52 84 L150 84" stroke="#ffd23f" stroke-width="2" stroke-dasharray="4 4"/>
+      <text x="14" y="58" fill="#ffd23f" font-size="14" font-weight="700">② 측면</text>
+      <text x="14" y="40" fill="#fff" font-size="12">등 뒤에서 타깃 쪽으로</text>
+    </svg>
+    <figcaption>위에서 내려다본 그림 (오른손잡이 기준)</figcaption>
+  </figure>
+  <div class="two">
+    <div class="tip"><b>① 정면</b><br>골퍼 가슴과 마주 보는 자리. 머리 고정, 골반 스웨이, 어깨 회전을 보기 좋아요.</div>
+    <div class="tip"><b>② 측면</b><br>골퍼 등 뒤에서 타깃 방향을 보는 자리. 척추 각도 유지(얼리 익스텐션)를 보기 좋아요.</div>
+  </div>
+  <h3>잘 찍는 요령</h3>
+  <ul>
+    <li><b>폰 높이는 허리 정도</b>로 맞춰요. 삼각대가 없으면 가방이나 의자 위에 세워도 돼요.</li>
+    <li><b>머리부터 발끝까지 다 보이게</b> 찍어요. 클럽을 든 팔이 화면 밖으로 나가도 괜찮아요.</li>
+    <li><b>세로로 찍는 걸 추천</b>해요. 몸이 화면에 크게 담겨서 더 정확해요.</li>
+    <li><b>밝은 곳</b>에서, 가능하면 <b>몸 윤곽이 보이는 옷</b>을 입어요. 펑퍼짐한 옷은 관절 위치가 흐려져요.</li>
+    <li>뒤에 다른 사람이 지나가지 않게 해 주세요. 한 사람만 분석해요.</li>
+    <li><b>슬로모션 말고 일반 동영상</b>으로 찍어요. 슬로모션은 템포가 틀리게 나와요.</li>
+  </ul>
+</section>
+
+<section id="shoot">
+  <h2>직접 촬영하기</h2>
+  <p>앱 안에서 바로 찍고 바로 분석하는 방법이에요. 혼자서도 찍을 수 있게 만들었어요.</p>
+  <ol class="steps">
+    <li><b>방향과 손잡이 고르기</b>첫 화면에서 정면/측면, 오른손잡이/왼손잡이를 골라요.</li>
+    <li><b>"직접 촬영하기" 누르기</b>처음엔 카메라 권한을 물어봐요. <b>"허용"</b>을 눌러 주세요.</li>
+    <li><b>폰을 세워 두고 뒤로 가서 서기</b>화면 위 안내 문구가 <b>초록 테두리 "전신이 잘 보여요"</b>로 바뀌면 위치가 맞은 거예요. 노란 테두리면 안내대로 앞뒤로 움직여요.</li>
+    <li><b>준비 시간 고르기</b><b>5초 / 10초 / 15초</b> 카운트다운 중에 고르거나, <b>자동</b>을 골라요. 자동은 어드레스 자세로 <b>1.5초쯤 가만히 서 있으면</b> 알아서 녹화를 시작해요.</li>
+    <li><b>녹화 시간 고르기</b>스윙 한 번이면 <b>5초</b>면 충분해요. 천천히 준비하는 편이면 8초를 골라요.</li>
+    <li><b>빨간 버튼 누르고 자리로 가기</b>카운트다운 동안 "삐" 소리가 나요. 마지막 3초는 높은 소리예요.</li>
+    <li><b>높은 "삐-" 소리가 나면 스윙</b>녹화가 시작된 거예요. 시간이 끝나면 "삐삐" 소리와 함께 자동으로 멈추고 바로 분석해요.</li>
+  </ol>
+  <div class="tip"><b>소리가 안 들리면</b> 폰 옆의 무음 스위치를 끄고 볼륨을 올려 주세요.</div>
+  <div class="tip"><b>카메라 전환</b> 버튼으로 셀카 카메라로 바꿀 수 있어요. 화면을 보면서 위치를 잡기 쉽지만, 화질은 뒤쪽 카메라가 더 좋아요.</div>
+  <p>분석 결과 화면의 <b>"촬영한 영상 저장"</b>을 누르면 공유 창이 떠요. 거기서 <b>"비디오 저장"</b>을 고르면 사진 앱에 남길 수 있어요.</p>
+</section>
+
+<section id="gallery">
+  <h2>갤러리 영상으로 분석하기</h2>
+  <ol class="steps">
+    <li><b>영상 짧게 자르기</b>스윙 한 번만 나오게, <b>5초 안팎</b>으로 잘라 두면 빠르고 정확해요.<br>아이폰: 사진 앱 → 영상 → <b>편집</b> → 아래 노란 막대 양 끝을 끌어서 자르기<br>갤럭시: 갤러리 → 영상 → <b>연필(편집)</b> → 자르기</li>
+    <li><b>"스윙 영상 고르기" 누르기</b>갤러리에서 영상을 골라요.</li>
+    <li><b>분석 기다리기</b>진행 막대와 남은 시간이 보여요. 보통 영상 길이의 2~5배 정도 걸려요. 분석 중에는 화면을 끄거나 다른 앱으로 가지 마세요.</li>
+  </ol>
+  <div class="warn">15초보다 긴 영상은 앞 15초만 분석해요. 스윙이 뒤쪽에 있으면 꼭 잘라서 넣어 주세요.</div>
+</section>
+
+<section id="result">
+  <h2>결과 보는 법</h2>
+  <h3>화면에 그려지는 선</h3>
+  <table class="lg">
+    <tbody>
+      <tr><td><span class="sw" style="background:#9ca3af"></span>흰 선과 주황 점</td><td>몸의 관절 위치</td></tr>
+      <tr><td><span class="sw" style="background:#22c55e"></span>초록 선</td><td>척추(골반 가운데 → 어깨 가운데)</td></tr>
+      <tr><td><span class="sw" style="background:#ffd23f"></span>노란 원</td><td>어드레스 때 머리 위치. 머리가 원 안에 머물러야 좋아요</td></tr>
+      <tr><td><span class="sw" style="background:#d946ef"></span>보라 선</td><td>손이 지나간 길(스윙 궤적)</td></tr>
+      <tr><td><span class="sw" style="background:#22d3ee"></span>하늘색 선</td><td>프로와 비교할 때 프로의 자세</td></tr>
+    </tbody>
+  </table>
+  <h3>재생 버튼</h3>
+  <ul>
+    <li><b>▶ 재생</b>과 막대로 원하는 장면을 볼 수 있어요.</li>
+    <li><b>어드레스 / 백스윙 탑 / 임팩트</b>를 누르면 그 순간으로 바로 가요.</li>
+    <li><b>0.25x · 0.5x · 1x</b>로 느리게 볼 수 있어요.</li>
+    <li><b>⛶ 크게 보기</b>를 누르면 화면을 꽉 채워요.</li>
+  </ul>
+  <h3>점수 기준</h3>
+  <p>항목마다 아래 기준 안에 들면 "좋아요", 벗어나면 "고칠 점"으로 나와요.</p>
+  <table class="crit">
+    <thead><tr><th>항목</th><th style="text-align:right">좋음 기준</th></tr></thead>
+    <tbody>
+      <tr><td>템포 (백스윙 : 다운스윙)</td><td>2.5~3.5 : 1</td></tr>
+      <tr><td>머리 이동 (어깨너비 대비)</td><td>25% 이내</td></tr>
+      <tr><td>탑에서 리드팔 각도</td><td>155° 이상</td></tr>
+      <tr><td>어드레스 무릎 각도</td><td>145~170°</td></tr>
+      <tr><td>척추 각도 유지 (측면)</td><td>차이 6° 이내</td></tr>
+      <tr><td>골반 스웨이 (정면)</td><td>15% 이내</td></tr>
+      <tr><td>어깨 회전 (정면, 추정)</td><td>60° 이상</td></tr>
+    </tbody>
+  </table>
+  <p class="note">기준은 일반적인 레슨에서 쓰는 참고치예요. 체형이나 스윙 스타일에 따라 맞는 값이 다를 수 있고, 레슨 프로의 조언이 더 정확해요.</p>
+</section>
+
+<section id="pro">
+  <h2>프로와 비교하기</h2>
+  <ol class="steps">
+    <li><b>프로 영상 준비</b>좋아하는 프로의 스윙 영상을 폰에 저장해 두고, 스윙 한 번만 나오게 잘라요. <b>내 영상과 같은 방향</b>(정면이면 정면)이어야 해요.</li>
+    <li><b>내 스윙 먼저 분석</b>내 영상 분석이 끝나면 결과 아래에 "프로와 비교하기"가 나와요.</li>
+    <li><b>프로 손잡이 고르고 영상 넣기</b>유튜브 영상은 슬로모션이 많아요. 슬로모션이면 <b>"슬로모션 영상이에요"</b>를 체크해 주세요. 템포 비교만 빠져요.</li>
+    <li><b>겹쳐 보기 / 나란히 보기</b><b>겹쳐 보기</b>는 프로 자세(하늘색)를 내 몸 크기에 맞춰 내 영상 위에 그려요. <b>나란히 보기</b>는 나와 프로를 양쪽에 놓고 어드레스·탑·임팩트 순간을 맞춰 같이 재생해요.</li>
+    <li><b>"프로와 가장 다른 점" 확인</b>차이가 큰 순서대로 3가지를 알려주고, 아래 표에서 전체를 비교할 수 있어요.</li>
+  </ol>
+  <div class="tip"><b>프로 영상은 내 폰 안에서만 쓰여요.</b> 앱에 저장되거나 다른 사람에게 보이지 않아요.</div>
+</section>
+
+<section id="faq">
+  <h2>자주 묻는 질문 · 문제 해결</h2>
+  <details><summary>"AI 준비 중"에서 오래 멈춰 있어요</summary><div>처음에는 AI 파일 23MB를 받아요. 와이파이에 연결하고 1~2분 기다려 주세요. 그래도 멈추면 탭을 완전히 닫고 다시 열어 주세요.</div></details>
+  <details><summary>카메라가 안 켜져요</summary><div>
+    <ul><li><b>카톡 안에서 열었다면</b> ⋯ 메뉴에서 "Safari로 열기"(갤럭시는 "다른 브라우저로 열기")를 눌러요.</li>
+    <li><b>권한을 거절했다면</b> 아이폰: 설정 → Safari(또는 Chrome) → 카메라 → "허용". 갤럭시: 크롬 주소창 왼쪽 자물쇠 → 권한 → 카메라 허용.</li></ul></div></details>
+  <details><summary>"손이 어깨 위로 올라가는 장면이 없어요"라고 나와요</summary><div>풀스윙이 영상 안에 다 들어 있는지 확인해 주세요. 하프 스윙이나 퍼팅은 분석하지 못해요. 몸이 너무 작게 찍혔거나 어두워도 그럴 수 있어요.</div></details>
+  <details><summary>"사람을 찾지 못했어요"라고 나와요</summary><div>머리부터 발끝까지 화면에 들어오게, 밝은 곳에서 다시 찍어 주세요. 몸이 화면에서 너무 작으면 조금 가까이 가요.</div></details>
+  <details><summary>탑이나 임팩트 장면을 엉뚱하게 잡아요</summary><div>영상에 연습 스윙이나 여러 번의 스윙이 들어 있으면 첫 스윙을 잡아요. 분석하고 싶은 스윙 한 번만 나오게 잘라 주세요. 클럽을 놓거나 공을 줍는 동작이 섞여도 헷갈릴 수 있어요.</div></details>
+  <details><summary>분석이 너무 느려요</summary><div>영상을 5초 안팎으로 짧게 잘라 주세요. 오래된 폰일수록 느려요. 분석 중에 화면이 꺼지거나 다른 앱으로 가면 멈출 수 있어요.</div></details>
+  <details><summary>다른 영상을 넣으면 에러가 나요</summary><div>페이지를 새로고침하고 다시 해 주세요. 계속되면 아래 "진단 정보"를 캡처해서 링크를 보내 준 사람에게 전달해 주세요.</div></details>
+  <details><summary>숫자가 매번 조금씩 달라요</summary><div>카메라 위치·높이·거리가 바뀌면 각도도 달라져요. 지난번과 비교하려면 <b>같은 자리, 같은 높이</b>에서 찍어 주세요.</div></details>
+  <details><summary>"진단 정보"는 뭔가요?</summary><div>문제가 생기면 분석 화면 아래에 자동으로 펼쳐지는 기록이에요. 어느 단계에서 멈췄는지 적혀 있어서, 캡처해서 보내 주면 원인을 찾기 쉬워요. 영상 내용은 들어 있지 않아요.</div></details>
+</section>
+
+<section id="privacy">
+  <h2>개인정보와 한계</h2>
+  <ul>
+    <li>영상과 분석 결과는 <b>내 폰 안에서만</b> 처리되고, 어디에도 저장되거나 전송되지 않아요. 페이지를 닫으면 사라져요.</li>
+    <li>자세 인식에는 구글의 공개 AI 모델(MediaPipe Pose)을 써요.</li>
+    <li>2D 영상으로 분석해서 카메라 쪽으로 오가는 움직임은 정확하지 않을 수 있어요.</li>
+    <li>몸 관절만 보고 클럽·공은 보지 않아요. 클럽 궤도, 페이스, 볼 스피드는 알 수 없어요.</li>
+    <li>결과는 연습을 돕는 참고용이에요. 통증이 있거나 부상이 걱정되면 전문가와 상담해 주세요.</li>
+  </ul>
+</section>
+
+<a class="btn" href="./">분석하러 가기</a>
+</main>
+</body>
+</html>

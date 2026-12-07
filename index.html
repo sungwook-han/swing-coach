@@ -26,6 +26,8 @@ h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;lin
 .top h1{font-size:clamp(32px,7vw,48px)}
 .top h1,.top p{padding-right:76px}
 .top p{margin:6px 0 0;opacity:.9;max-width:36em}
+.guideLink{display:inline-flex;align-items:center;min-height:40px;margin-top:8px;padding:0 14px;border-radius:99px;background:#ffd23f;color:#10231a;font-weight:700;text-decoration:none;font-size:15px}
+.guideLink:focus-visible{outline:3px solid #fff}
 .top svg.flag{position:absolute;right:max(5vw,16px);top:14px;width:62px;height:90px}
 main{max-width:720px;margin:-52px auto 0;padding:0 max(4vw,12px) 40px;position:relative}
 .card{background:var(--card);border-radius:18px;padding:18px;box-shadow:0 6px 24px #0b2a1622;margin-bottom:16px}
@@ -133,6 +135,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
 <body>
 <header class="top">
   <h1>내 스윙 코치</h1>
+  <a class="guideLink" href="guide.html">처음이라면 · 사용 방법 보기 →</a>
   <p>스윙 영상을 넣으면 관절선을 그려서 템포, 머리 고정, 팔·무릎·척추 각도를 봐 줘요. 영상은 이 폰 안에서만 분석돼요.</p>
   <svg class="flag" viewBox="0 0 62 90" aria-hidden="true"><rect x="10" y="6" width="3" height="80" fill="#fff"/><path d="M13 8 L56 20 L13 34Z" fill="#ffd23f"/><ellipse cx="12" cy="86" rx="12" ry="3" fill="#0f4224"/></svg>
 </header>
@@ -215,7 +218,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
       <div class="prog" id="cprog"><div class="bar"><i id="cbarI"></i></div><div id="cprogT">준비 중...</div></div>
       <p class="err" id="cerr"></p>
       <div id="cmpOut"></div>
-      <p class="note">프로 영상은 이 폰 안에서만 쓰이고 어디에도 올라가지 않아요.</p>
+      <p class="note">프로 영상은 이 폰 안에서만 쓰이고 어디에도 올라가지 않아요. <a href="guide.html#pro" style="color:inherit">비교 기능 사용법</a></p>
     </div>
   </section>
 
@@ -231,6 +234,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
       <li>슬로모션 말고 <b>일반 동영상</b>으로, 스윙 한 번만 찍어요.</li>
       <li>밝은 곳에서 찍고, 몸 윤곽이 보이는 옷이면 더 좋아요.</li>
     </ul>
+    <p style="margin:12px 0 0"><a href="guide.html" style="color:inherit;font-weight:700">자세한 사용 방법과 문제 해결 보기 →</a></p>
   </section>
 </main>
 
