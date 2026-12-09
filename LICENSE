@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Sungwook Han (한성욱)
+Copyright (c) 2026 한성욱 (Han Sungwook)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -20,14 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----------------------------------------------------------------------------
-This MIT License applies to the original code of this project:
-index.html, guide.html, analysis.mjs, README.md.
+---
 
-The following files are third-party components and are NOT covered by the
-MIT License above. They remain under their own licenses
-(see THIRD_PARTY_NOTICES.md):
-  - vision_bundle.mjs
-  - wasm/vision_wasm_internal.js
-  - wasm/vision_wasm_internal.wasm
-  - pose_landmarker_full.task
+이 라이선스는 이 저장소에서 직접 작성한 코드(index.html, guide.html, analysis.mjs)에만 적용됩니다.
+함께 들어 있는 다른 사람의 파일은 각자의 라이선스를 따릅니다. THIRD_PARTY_NOTICES.md를 보세요.

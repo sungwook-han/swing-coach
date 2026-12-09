@@ -15,3 +15,8 @@
 ## 라이선스
 - 이 프로젝트의 코드(index.html, guide.html, analysis.mjs): [MIT License](LICENSE) © 2026 한성욱
 - 자세 인식 엔진과 모델(Google MediaPipe): Apache License 2.0 — [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 참고
+
+## 라이선스
+
+- 이 저장소에서 직접 작성한 코드: MIT 라이선스 (`LICENSE` 파일)
+- 함께 포함된 Google MediaPipe 엔진·모델: Apache License 2.0 (`THIRD_PARTY_NOTICES.md`, `third_party/MEDIAPIPE_LICENSE.txt`)
