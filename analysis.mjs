@@ -38,6 +38,11 @@ function smooth(x, k = 5) {
   });
 }
 
+// 무릎 사이 간격 (발목 사이 간격 대비 %) — 정면 영상에서 의미 있음
+export function kneeGap(p) {
+  return Math.abs(p[J.L_KN][0] - p[J.R_KN][0]) / Math.max(1, Math.abs(p[J.L_AN][0] - p[J.R_AN][0])) * 100;
+}
+
 export function frameMetrics(p, handed) {
   const lead = handed === 'right' ? [J.L_SH, J.L_EL, J.L_WR] : [J.R_SH, J.R_EL, J.R_WR];
   const sh = mid(p[J.L_SH], p[J.R_SH]), hip = mid(p[J.L_HIP], p[J.R_HIP]);
@@ -93,6 +98,7 @@ export function evaluate(pts, fps, view, handed, ph) {
   if (view === 'front') {
     r.hipSway = Math.abs(T.hip[0] - A.hip[0]) / sw * 100;
     r.shTurn = deg(Math.acos(Math.max(0, Math.min(1, T.shW / sw))));
+    r.kneeGapAddr = kneeGap(pts[ph.address]); r.kneeGapTop = kneeGap(pts[ph.top]); r.kneeGapImp = kneeGap(pts[ph.impact]);
   }
   return r;
 }

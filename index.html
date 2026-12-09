@@ -106,6 +106,8 @@ button{font:inherit;min-height:44px;border-radius:11px;border:1px solid var(--li
 button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--flag)}
 button.on{background:var(--green);color:#fff;border-color:var(--green)}
 button.main{background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
+#view.drawing{touch-action:none;cursor:crosshair}
+#layers button,#drawBar button{padding:0 12px;min-height:40px;font-size:14px}
 #scrub{flex:1 1 100px;accent-color:var(--green);height:44px}
 .score{display:flex;align-items:baseline;gap:10px;margin:4px 0 12px}
 .score b{font-family:"Black Han Sans",sans-serif;font-size:clamp(40px,10vw,56px);font-weight:400;color:var(--green);line-height:1}
@@ -193,7 +195,13 @@ ul{padding-left:1.2em;margin:8px 0 0}
       <div class="ctrl" id="speed">
         <span class="note">속도</span><button data-s="0.25">0.25x</button><button data-s="0.5" class="on">0.5x</button><button data-s="1">1x</button>
       </div>
-      <div class="legend"><span><i style="background:#fff"></i>관절선</span><span><i style="background:#22c55e"></i>척추선</span><span><i style="background:#ffd23f"></i>머리 기준원</span><span><i style="background:#d946ef"></i>손 궤적</span><span id="lgPro" style="display:none"><i style="background:#22d3ee"></i>프로</span></div>
+      <div class="ctrl" id="layers">
+        <span class="note">표시</span><button data-l="skel">관절선</button><button data-l="legs">다리 라인</button><button data-l="center">중심선</button><button data-l="hand">손 네모</button><button data-l="trail">손 궤적</button><button data-l="head">머리 원</button>
+      </div>
+      <div class="ctrl" id="drawBar">
+        <span class="note">그리기</span><button id="drawOn">선 긋기</button><button id="drawUndo">되돌리기</button><button id="drawClear">모두 지우기</button>
+      </div>
+      <div class="legend"><span><i style="background:#fff"></i>관절선</span><span><i style="background:#22c55e"></i>척추선</span><span><i style="background:#ffd23f"></i>머리 기준원</span><span><i style="background:#d946ef"></i>손 궤적</span><span><i style="background:#facc15"></i>다리 라인·중심선·손 네모</span><span><i style="background:#f43f5e"></i>내가 그린 선</span><span id="lgPro" style="display:none"><i style="background:#22d3ee"></i>프로</span></div>
     </div>
     <div class="card">
       <h2 style="font-size:28px">분석 결과</h2>
@@ -251,7 +259,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
 
 <script type="module">
 import { PoseLandmarker, FilesetResolver } from './vision_bundle.mjs';
-import { J, BONES, fillMissing, findPhases, evaluate, makeItems, frameMetrics } from './analysis.mjs';
+import { J, BONES, fillMissing, findPhases, evaluate, makeItems, frameMetrics, kneeGap } from './analysis.mjs';
 
 const $ = id => document.getElementById(id);
 const SR = 30;          // 1초에 30장 분석
@@ -435,7 +443,7 @@ async function analyze(file, knownDur) {
     d.recorded = !!knownDur;
     if (data) data.release();
     clearCompare();
-    data = d; data.k = d.ph.address;
+    data = d; data.k = d.ph.address; data.lines = []; setDraw(false);
     const items = makeItems(d.r, view, hand);
     if (d.cut) items.push({ title: '참고', value: '', sub: '', ok: true, tip: `영상이 길어서 앞 ${MAX_SEC}초만 분석했어요.` });
     showResult(items);
@@ -476,8 +484,53 @@ function bones(g, p, color, width) {
 }
 function label(g, u, lines, col) {
   const fs = 14 * u; g.font = `700 ${fs}px "Noto Sans KR", sans-serif`;
-  g.fillStyle = '#000a'; g.fillRect(6 * u, 6 * u, 124 * u, (lines.length * 1.4 + 0.6) * fs);
+  g.fillStyle = '#000a'; g.fillRect(6 * u, 6 * u, 136 * u, (lines.length * 1.4 + 0.6) * fs);
   lines.forEach((t, n) => { g.fillStyle = n ? '#fff' : col; g.fillText(t, 12 * u, 6 * u + (n + 1.1) * 1.4 * fs); });
+}
+
+// 표시할 것들 (폰에 기억)
+const SHOW_KEY = 'swingcoach.show';
+let show = { skel: true, legs: true, center: true, hand: true, trail: true, head: true };
+try { Object.assign(show, JSON.parse(localStorage.getItem(SHOW_KEY) || '{}')); } catch {}
+function syncLayers() { for (const b of $('layers').querySelectorAll('button')) b.classList.toggle('on', !!show[b.dataset.l]); }
+
+// 분석 영상 위에 노란 보조선 그리기 (내 영상, 프로 영상 공통)
+function annotate(g, d, k, u) {
+  const p = d.pts[k], a = d.pts[d.ph.address];
+  const sw = Math.hypot(a[J.L_SH][0] - a[J.R_SH][0], a[J.L_SH][1] - a[J.R_SH][1]) || 40;
+  const Y = '#facc15';
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.shadowColor = '#000c'; g.shadowBlur = 4 * u;
+  if (show.center) {
+    // 어드레스 때 골반 가운데를 지나는 세로 기준선 (고정)
+    const x0 = (a[J.L_HIP][0] + a[J.R_HIP][0]) / 2;
+    const top = a[J.NOSE][1] - sw * 0.7, bot = Math.max(a[J.L_AN][1], a[J.R_AN][1]) + sw * 0.25;
+    g.strokeStyle = Y; g.lineWidth = 2.5 * u; g.beginPath(); g.moveTo(x0, top); g.lineTo(x0, bot); g.stroke();
+    // 지금 골반 가운데가 기준선에서 얼마나 벗어났는지
+    const hx = (p[J.L_HIP][0] + p[J.R_HIP][0]) / 2, hy = (p[J.L_HIP][1] + p[J.R_HIP][1]) / 2;
+    g.lineWidth = 2 * u; g.beginPath(); g.moveTo(x0, hy); g.lineTo(hx, hy); g.stroke();
+    g.fillStyle = Y; g.beginPath(); g.arc(hx, hy, 4 * u, 0, 7); g.fill();
+  }
+  if (show.legs) {
+    g.strokeStyle = Y; g.lineWidth = 4 * u;
+    for (const [h, kn, an] of [[J.L_HIP, J.L_KN, J.L_AN], [J.R_HIP, J.R_KN, J.R_AN]]) {
+      g.beginPath(); g.moveTo(p[h][0], p[h][1]); g.lineTo(p[kn][0], p[kn][1]); g.lineTo(p[an][0], p[an][1]); g.stroke();
+    }
+    // 무릎 사이 간격
+    g.setLineDash([5 * u, 4 * u]); g.lineWidth = 2 * u;
+    g.beginPath(); g.moveTo(p[J.L_KN][0], p[J.L_KN][1]); g.lineTo(p[J.R_KN][0], p[J.R_KN][1]); g.stroke(); g.setLineDash([]);
+    const mx = (p[J.L_KN][0] + p[J.R_KN][0]) / 2, my = (p[J.L_KN][1] + p[J.R_KN][1]) / 2;
+    const t = `${Math.round(kneeGap(p))}%`, fs = 13 * u;
+    g.shadowBlur = 0; g.font = `700 ${fs}px "Noto Sans KR", sans-serif`;
+    const tw = g.measureText(t).width;
+    g.fillStyle = '#000b'; g.fillRect(mx - tw / 2 - 4 * u, my - fs * 1.9, tw + 8 * u, fs * 1.35);
+    g.fillStyle = Y; g.fillText(t, mx - tw / 2, my - fs * 0.85);
+    g.shadowBlur = 4 * u;
+  }
+  if (show.hand) {
+    const hx = (p[J.L_WR][0] + p[J.R_WR][0]) / 2, hy = (p[J.L_WR][1] + p[J.R_WR][1]) / 2, s2 = sw * 0.2;
+    g.strokeStyle = Y; g.lineWidth = 2.5 * u; g.strokeRect(hx - s2, hy - s2, s2 * 2, s2 * 2);
+  }
+  g.restore();
 }
 
 function drawFrame(k) {
@@ -487,24 +540,59 @@ function drawFrame(k) {
   g.setTransform(data.sc, 0, 0, data.sc, 0, 0);
   g.drawImage(data.v, 0, 0, data.w, data.h);
   const sw = Math.hypot(a[J.L_SH][0] - a[J.R_SH][0], a[J.L_SH][1] - a[J.R_SH][1]);
-  g.lineWidth = 2 * u; g.strokeStyle = '#ffd23f';
-  g.beginPath(); g.arc(a[J.NOSE][0], a[J.NOSE][1], sw * 0.25, 0, 7); g.stroke();
-  if (k > data.ph.address) {
+  if (show.head) { g.lineWidth = 2 * u; g.strokeStyle = '#ffd23f'; g.beginPath(); g.arc(a[J.NOSE][0], a[J.NOSE][1], sw * 0.25, 0, 7); g.stroke(); }
+  if (show.trail && k > data.ph.address) {
     g.strokeStyle = '#d946ef'; g.lineWidth = 2.5 * u; g.beginPath();
     for (let i = data.ph.address; i <= k; i++) { const q = data.pts[i], x = (q[J.L_WR][0] + q[J.R_WR][0]) / 2, y = (q[J.L_WR][1] + q[J.R_WR][1]) / 2; i === data.ph.address ? g.moveTo(x, y) : g.lineTo(x, y); }
     g.stroke();
   }
   // 프로 유령: 내 몸 크기·위치에 맞춰 겹쳐 그리기
   if (cmp && cmp.mode === 'ghost') { g.globalAlpha = 0.85; bones(g, ghostPts(k), '#22d3ee', 5 * u); g.globalAlpha = 1; }
-  bones(g, p, '#fff', 3 * u);
-  const sh = mid(p, J.L_SH, J.R_SH), hp = mid(p, J.L_HIP, J.R_HIP);
-  g.strokeStyle = '#22c55e'; g.beginPath(); g.moveTo(hp[0], hp[1]); g.lineTo(sh[0], sh[1]); g.stroke();
-  g.fillStyle = '#ff7a00';
-  for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { g.beginPath(); g.arc(p[j][0], p[j][1], 3.5 * u, 0, 7); g.fill(); }
+  annotate(g, data, k, u);
+  if (show.skel) {
+    bones(g, p, '#fff', 3 * u);
+    const sh = mid(p, J.L_SH, J.R_SH), hp = mid(p, J.L_HIP, J.R_HIP);
+    g.strokeStyle = '#22c55e'; g.beginPath(); g.moveTo(hp[0], hp[1]); g.lineTo(sh[0], sh[1]); g.stroke();
+    g.fillStyle = '#ff7a00';
+    for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { g.beginPath(); g.arc(p[j][0], p[j][1], 3.5 * u, 0, 7); g.fill(); }
+  }
+  drawLines(g, u);
   const m = frameMetrics(p, data.hand), [nm, col] = phaseName(k, data.ph);
-  label(g, u, [nm, `척추 ${Math.round(m.spine)}°`, `리드팔 ${Math.round(m.leadArm)}°`, `무릎 ${Math.round(m.knee)}°`], col);
+  const lines = [nm, `척추 ${Math.round(m.spine)}°`, `리드팔 ${Math.round(m.leadArm)}°`, `무릎 ${Math.round(m.knee)}°`];
+  if (show.legs) lines.push(`무릎 간격 ${Math.round(kneeGap(p))}%`);
+  label(g, u, lines, col);
   if (cmp && cmp.mode === 'side') drawPro(k);
 }
+
+// ---------------- 직접 선 긋기 ----------------
+let drawMode = false, temp = null;
+function drawLines(g, u) {
+  const all = (data.lines || []).concat(temp ? [temp] : []);
+  for (const L of all) {
+    g.save(); g.strokeStyle = '#f43f5e'; g.fillStyle = '#f43f5e'; g.lineWidth = 3 * u; g.lineCap = 'round';
+    g.shadowColor = '#000c'; g.shadowBlur = 3 * u;
+    g.beginPath(); g.moveTo(L.a[0], L.a[1]); g.lineTo(L.b[0], L.b[1]); g.stroke();
+    for (const q of [L.a, L.b]) { g.beginPath(); g.arc(q[0], q[1], 4 * u, 0, 7); g.fill(); }
+    // 수평선 기준 각도
+    const dx = L.b[0] - L.a[0], dy = L.b[1] - L.a[1];
+    if (Math.hypot(dx, dy) > 12 * u) {
+      let ang = Math.abs(Math.atan2(-dy, dx) * 180 / Math.PI); if (ang > 90) ang = 180 - ang;
+      const t = `${Math.round(ang)}°`, fs = 13 * u; g.shadowBlur = 0;
+      g.font = `700 ${fs}px "Noto Sans KR", sans-serif`; const tw = g.measureText(t).width;
+      const x = L.b[0] + 8 * u, y = L.b[1] - 6 * u;
+      g.fillStyle = '#000b'; g.fillRect(x - 3 * u, y - fs, tw + 6 * u, fs * 1.3); g.fillStyle = '#fff'; g.fillText(t, x, y);
+    }
+    g.restore();
+  }
+}
+// 화면에서 누른 위치 → 분석 좌표 (크게 보기에서 여백이 생겨도 맞게)
+function toXY(e) {
+  const cv = $('view'), r = cv.getBoundingClientRect();
+  const s = Math.min(r.width / cv.width, r.height / cv.height);
+  const ox = (r.width - cv.width * s) / 2, oy = (r.height - cv.height * s) / 2;
+  return [(e.clientX - r.left - ox) / s / data.sc, (e.clientY - r.top - oy) / s / data.sc];
+}
+function setDraw(on) { drawMode = on; $('view').classList.toggle('drawing', on); $('drawOn').classList.toggle('on', on); $('drawOn').textContent = on ? '선 긋기 끝' : '선 긋기'; }
 
 // ---------------- 프로와 비교 ----------------
 let cmp = null;   // { pro, mode, cache, slow }
@@ -550,9 +638,12 @@ function drawPro(k) {
   const u = pro.w / 360;
   g.setTransform(cmp.sc2, 0, 0, cmp.sc2, 0, 0);
   g.drawImage(cmp.cache.get(ck), 0, 0, pro.w, pro.h);
-  bones(g, pro.pts[ck], '#22d3ee', 3.5 * u);
+  annotate(g, pro, ck, u);
+  if (show.skel) bones(g, pro.pts[ck], '#22d3ee', 3.5 * u);
   const m = frameMetrics(pro.pts[ck], pro.hand), [nm, col] = phaseName(ck, pro.ph);
-  label(g, u, ['프로 · ' + nm, `척추 ${Math.round(m.spine)}°`, `리드팔 ${Math.round(m.leadArm)}°`, `무릎 ${Math.round(m.knee)}°`], col);
+  const lines = ['프로 · ' + nm, `척추 ${Math.round(m.spine)}°`, `리드팔 ${Math.round(m.leadArm)}°`, `무릎 ${Math.round(m.knee)}°`];
+  if (show.legs) lines.push(`무릎 간격 ${Math.round(kneeGap(pro.pts[ck]))}%`);
+  label(g, u, lines, col);
 }
 
 function clearCompare() {
@@ -580,6 +671,10 @@ const METRICS = [
     tip: (m, p) => m > p ? '임팩트 때 상체가 프로보다 더 일어나요(얼리 익스텐션).' : '숙인 각도 유지는 프로 수준이에요.' },
   { k: 'hipSway', name: '골반 스웨이', f: v => Math.round(v) + '%', sc: 8, view: 'front',
     tip: (m, p) => m > p ? '백스윙 때 골반이 프로보다 옆으로 많이 밀려요.' : '골반은 프로만큼 제자리에서 돌고 있어요.' },
+  { k: 'kneeGapTop', name: '탑에서 무릎 간격', f: v => Math.round(v) + '%', sc: 12, view: 'front',
+    tip: (m, p) => m < p ? '백스윙 탑에서 무릎 사이가 프로보다 좁아요.' : '백스윙 탑에서 무릎 사이가 프로보다 넓어요.' },
+  { k: 'kneeGapImp', name: '임팩트 무릎 간격', f: v => Math.round(v) + '%', sc: 12, view: 'front',
+    tip: (m, p) => m < p ? '임팩트 때 무릎이 프로보다 많이 모여요.' : '임팩트 때 무릎 사이가 프로보다 넓어요.' },
   { k: 'shTurn', name: '어깨 회전 (추정)', f: v => Math.round(v) + '°', sc: 10, view: 'front',
     tip: (m, p) => m < p ? '어깨가 프로보다 덜 돌아가요.' : '어깨 회전은 프로만큼 충분해요.' },
 ];
@@ -821,6 +916,18 @@ function setPlay(on) {
   $('camLen').addEventListener('click', e => { const s = e.target.dataset.s; if (!s || cam.busy) return; cam.secs = +s;
     for (const b of $('camLen').querySelectorAll('button')) b.classList.toggle('on', b === e.target); });
   $('saveClip').addEventListener('click', saveClip);
+  syncLayers();
+  $('layers').addEventListener('click', e => { const l = e.target.dataset.l; if (!l) return; show[l] = !show[l]; syncLayers();
+    try { localStorage.setItem(SHOW_KEY, JSON.stringify(show)); } catch {} if (data) drawFrame(data.k); });
+  $('drawOn').addEventListener('click', () => { setPlay(false); setDraw(!drawMode); });
+  $('drawUndo').addEventListener('click', () => { if (data && data.lines.length) { data.lines.pop(); drawFrame(data.k); } });
+  $('drawClear').addEventListener('click', () => { if (data) { data.lines = []; drawFrame(data.k); } });
+  const cvv = $('view');
+  cvv.addEventListener('pointerdown', e => { if (!drawMode || !data) return; e.preventDefault(); cvv.setPointerCapture(e.pointerId); const q = toXY(e); temp = { a: q, b: q }; drawFrame(data.k); });
+  cvv.addEventListener('pointermove', e => { if (!temp) return; e.preventDefault(); temp.b = toXY(e); drawFrame(data.k); });
+  const endLine = () => { if (!temp) return; const L = temp; temp = null;
+    if (Math.hypot(L.b[0] - L.a[0], L.b[1] - L.a[1]) > 6) data.lines.push(L); drawFrame(data.k); };
+  cvv.addEventListener('pointerup', endLine); cvv.addEventListener('pointercancel', endLine);
   $('camPrep').addEventListener('click', e => { const v = e.target.dataset.p; if (!v || cam.busy) return; cam.prep = v;
     for (const b of $('camPrep').querySelectorAll('button')) b.classList.toggle('on', b === e.target); });
   $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) analyze(f); e.target.value = ''; });
