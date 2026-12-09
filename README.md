@@ -18,5 +18,6 @@
 
 ## 라이선스
 
-- 이 저장소에서 직접 작성한 코드: MIT 라이선스 (`LICENSE` 파일)
+- 이 저장소에서 직접 작성한 코드(index.html, guide.html, analysis.mjs): MIT 라이선스 (`LICENSE` 파일)
+- 함께 들어 있는 다른 저작자의 파일에는 MIT가 적용되지 않고, 각자의 라이선스를 따름
 - 함께 포함된 Google MediaPipe 엔진·모델: Apache License 2.0 (`THIRD_PARTY_NOTICES.md`, `third_party/MEDIAPIPE_LICENSE.txt`)
