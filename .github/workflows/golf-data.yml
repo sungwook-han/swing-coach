@@ -43,6 +43,17 @@ jobs:
           cp build/korea_golf_app.json data/korea_golf_app.json
           cp build/golf_course_completeness.csv data/golf_course_completeness.csv
           cp build/README_먼저읽기.txt data/README_골프장데이터.txt
+      - name: OSM 원본 보관 (osm-raw 브랜치, 매번 덮어씀)
+        run: |
+          mkdir -p /tmp/raw && cp build/osm_raw.json /tmp/raw/ && gzip -9 /tmp/raw/osm_raw.json
+          cp build/official_golf_courses_input.csv /tmp/raw/ 2>/dev/null || true
+          cd /tmp/raw
+          git init -q -b osm-raw
+          git config user.name "golf-data-bot"
+          git config user.email "golf-data-bot@users.noreply.github.com"
+          printf "OSM Overpass 원본 (매칭 개선·분석용)\n출처: © OpenStreetMap contributors, ODbL 1.0\n" > README.md
+          git add -A && git commit -q -m "OSM 원본 $(date +%F)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" osm-raw
       - name: 바뀐 게 있으면 저장
         run: |
           git config user.name "golf-data-bot"
