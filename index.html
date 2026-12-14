@@ -207,7 +207,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
         <span class="note">표시</span><button data-l="skel">관절선</button><button data-l="legs">다리 라인</button><button data-l="center">중심선</button><button data-l="hand">손 네모</button><button data-l="trail">손 궤적</button><button data-l="head">머리 원</button><button data-l="tracer">공 궤적</button>
       </div>
       <div class="ctrl" id="trBar">
-        <span class="note">샷 트레이서</span><button id="trMake">궤적 만들기</button><button id="trClear">지우기</button>
+        <span class="note">샷 트레이서</span><button id="trMake">공 자동 추적</button><button id="trManual">직접 찍기</button><button id="trClear">지우기</button>
       </div>
       <div class="ctrl" id="trAdj" style="display:none">
         <label class="sl">높이<input type="range" id="trH" min="0" max="100" value="45"></label>
@@ -276,6 +276,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
 <script type="module">
 import { PoseLandmarker, FilesetResolver } from './vision_bundle.mjs';
 import { J, BONES, fillMissing, findPhases, evaluate, makeItems, frameMetrics, kneeGap } from './analysis.mjs';
+import { gray, sameFrame, bodyMask, findBall, patchDiff, candidates, track, modelAt } from './ball.mjs';
 
 const $ = id => document.getElementById(id);
 const SR = 30;          // 1초에 30장 분석
@@ -591,8 +592,9 @@ function trStage(n) {
   note.textContent = n === 1 ? '① 영상에서 공 위치(티 위의 공)를 찍어 주세요' : n === 2 ? '② 공이 날아가 사라진 곳(또는 가장 멀리 보인 곳)을 찍어 주세요' : '';
   $('view').classList.toggle('drawing', !!n || drawMode);
   $('trMake').classList.toggle('on', !!n);
-  $('trAdj').style.display = data && data.tracer && !n ? 'flex' : 'none';
+  $('trAdj').style.display = data && data.tracer && data.tracer.b && !data.tracer.auto && !n ? 'flex' : 'none';
 }
+function trMsg(t) { const n = $('trNote'); n.textContent = t; n.style.display = t ? 'block' : 'none'; }
 function trPoint(tr, t) {
   // 3차 베지어 곡선: 끝점을 지나치지 않고 부드럽게 도착 (높이 = 위로 볼록, 휘어짐 = 끝쪽에서 옆으로)
   const [ax, ay] = tr.a, [bx, by] = tr.b, L = Math.hypot(bx - ax, by - ay);
@@ -604,15 +606,26 @@ function trPoint(tr, t) {
 }
 function drawTracer(g, k, u) {
   const tr = data.tracer; if (!tr || !show.tracer) return;
-  if (trPick === 2 || k < data.ph.impact) {
-    if (trPick) { g.fillStyle = '#ef4444'; g.beginPath(); g.arc(tr.a[0], tr.a[1], 5 * u, 0, 7); g.fill(); }
+  const N = 48;
+  if (tr.auto) {
+    // 자동 추적: 실제로 공이 날아간 시간에 맞춰 꼬리가 자라남
+    const T = k / SR; if (T < tr.t0) return;
+    const span = tr.tEnd - tr.t0, end = Math.max(2, Math.round(N * Math.min(1, (T - tr.t0) / span)));
+    const P = []; for (let i = 0; i <= end; i++) P.push(modelAt(tr.m, tr.t0 + span * i / N));
+    return band(g, P, N, end, u);
+  }
+  if (!tr.b || trPick === 2 || k < data.ph.impact) {
+    if (trPick && tr.a) { g.fillStyle = '#ef4444'; g.beginPath(); g.arc(tr.a[0], tr.a[1], 5 * u, 0, 7); g.fill(); }
     return;
   }
   const prog = Math.min(1, (k - data.ph.impact) / (SR * 1.0));   // 임팩트 후 1초 동안 자라남
   if (prog <= 0) return;
-  const N = 48, end = Math.max(2, Math.round(N * prog)), P = [];
+  const end = Math.max(2, Math.round(N * prog)), P = [];
   for (let i = 0; i <= end; i++) P.push(trPoint(tr, i / N));
-  // 가까운 쪽은 굵게, 먼 쪽은 가늘게 (띠 모양)
+  band(g, P, N, end, u);
+}
+// 가까운 쪽은 굵게, 먼 쪽은 가늘게 그리는 빨간 띠
+function band(g, P, N, end, u) {
   const W = t => (11 * (1 - t) + 1.6 * t) * u;
   const left = [], right = [];
   for (let i = 0; i < P.length; i++) {
@@ -628,10 +641,97 @@ function drawTracer(g, k, u) {
   for (const q of left) g.lineTo(q[0], q[1]);
   for (let i = right.length - 1; i >= 0; i--) g.lineTo(right[i][0], right[i][1]);
   g.closePath(); g.fill();
-  // 공(머리 부분)
   const hd = P[P.length - 1]; g.shadowBlur = 6 * u; g.fillStyle = '#fff';
   g.beginPath(); g.arc(hd[0], hd[1], Math.max(1.5, W(end / N) * 0.45), 0, 7); g.fill();
   g.restore();
+}
+
+// ---------------- 공 자동 추적 ----------------
+// 원래 화질에 가깝게(가로 최대 720) 장면을 다시 읽어서 공을 찾고 따라감. 결과는 분석 좌표로 바꿔서 저장
+async function autoTrace(tapBall) {
+  const v = data.v, BW = Math.min(720, v.videoWidth || data.w), BH = Math.round((v.videoHeight || data.h) * BW / (v.videoWidth || data.w));
+  const s = BW / data.w;   // 분석 좌표 → 추적 좌표
+  const c = document.createElement('canvas'); c.width = BW; c.height = BH;
+  const cg = c.getContext('2d', { willReadFrequently: true });
+  // 장면 i(=i/60초)를 확실히 보려면 장면 사이 한가운데로 이동
+  const grab = async t => { await seek(v, Math.max(0, t + 1 / 120)); cg.drawImage(v, 0, 0, BW, BH); return cg.getImageData(0, 0, BW, BH).data; };
+  const lmAt = t => data.pts[Math.max(0, Math.min(data.n - 1, Math.round(t * SR)))].map(q => [q[0] * s, q[1] * s]);
+  const ta = data.ph.address / SR, P = lmAt(ta);
+  const m2 = (a, b) => [(P[a][0] + P[b][0]) / 2, (P[a][1] + P[b][1]) / 2];
+  const sh = m2(11, 12), hp = m2(23, 24), torso = Math.max(10, Math.hypot(sh[0] - hp[0], sh[1] - hp[1]));
+  let d = torso * 0.085;
+  trMsg('공 찾는 중...');
+  const rgbaA = await grab(ta);
+  let ball;
+  if (tapBall) ball = { x: tapBall[0] * s, y: tapBall[1] * s, d };
+  else {
+    const ay = Math.max(P[27][1], P[28][1]), ax = (P[27][0] + P[28][0]) / 2;
+    const roi = [Math.min(P[27][0], P[28][0]) - 1.6 * torso, ay - 0.6 * torso, Math.max(P[27][0], P[28][0]) + 1.6 * torso, ay + 0.5 * torso];
+    ball = findBall(rgbaA, BW, BH, roi, d, [ax, ay]);
+    if (!ball) return { need: 'ball' };
+  }
+  d = ball.d || d;
+  // 공이 떠난 순간: 공 자리 조각이 처음과 크게 달라지는 첫 장면
+  const g0 = gray(rgbaA, BW, BH), ti = data.ph.impact / SR, step = 1 / 60;
+  // (클럽이 공 위를 지나가기만 해도 잠깐 달라지므로, 0.25초 뒤에도 공 자리가 비어 있어야 진짜로 떠난 것)
+  let launch = null;
+  for (let t = Math.round((ti - 0.25) * 60) / 60; t <= ti + 0.3; t += step) {
+    if (patchDiff(g0, gray(await grab(t), BW, BH), BW, BH, ball.x, ball.y, d * 0.8) > 30) {
+      const later = gray(await grab(t + 0.25), BW, BH);
+      if (patchDiff(g0, later, BW, BH, ball.x, ball.y, d * 0.8) > 30) { launch = t; break; }
+    }
+  }
+  if (launch == null) return { need: 'nolaunch', ball: [ball.x / s, ball.y / s] };
+  // 떠난 뒤 0.9초 동안 움직이는 작은 점 모으기
+  const t1 = Math.min(launch + 0.9, (data.n - 1) / SR);
+  const kept = []; let last = null, frames = [];
+  const total = Math.max(1, Math.round((t1 - launch + step) / step));
+  let idx = 0;
+  for (let t = launch - step; t <= t1 + 1e-6; t += step, idx++) {
+    trMsg(`공 따라가는 중... ${Math.min(100, Math.round(idx / total * 100))}%`);
+    const g = gray(await grab(t), BW, BH);
+    if (last && sameFrame(g, last.g)) continue;
+    last = { t, g }; kept.push(last);
+    if (kept.length >= 3) {
+      const k = kept.length - 2, cur = kept[k];
+      frames.push({ t: cur.t, c: candidates(kept[k - 1].g, cur.g, kept[k + 1].g, BW, BH, bodyMask(BW, BH, lmAt(cur.t), torso), d) });
+      kept[k - 1].g = null;   // 메모리 아끼기
+    }
+  }
+  const res = track({ x: ball.x, y: ball.y, t: launch }, frames, d, { w: BW, h: BH, frameDt: step });
+  if (!res || res.points.length < 4) return { need: 'end', ball: [ball.x / s, ball.y / s] };
+  // 분석 좌표로 바꾸기 + 화면 밖으로 나갈 때까지 조금 더 이어 그리기
+  const m = { ...res.model, x0: res.model.x0 / s, y0: res.model.y0 / s, vx: res.model.vx / s, vy: res.model.vy / s, ax: res.model.ax / s, ay: res.model.ay / s };
+  let tEnd = res.tEnd;
+  for (let t = res.tEnd; t < res.tEnd + 0.6; t += 0.02) { const [x, y] = modelAt(m, t); tEnd = t; if (x < 0 || x > data.w || y < 0 || y > data.h) break; }
+  return { tracer: { auto: true, m, t0: res.model.t0, tEnd, pts: res.points.length } };
+}
+
+async function runAuto(tapBall) {
+  if (!data) return;
+  setPlay(false); setDraw(false); trStage(0);
+  $('trMake').disabled = $('trManual').disabled = true;
+  try {
+    const r = await autoTrace(tapBall);
+    if (r.tracer) {
+      data.tracer = r.tracer; trStage(0);
+      trMsg(`공을 찾았어요! (${r.tracer.pts}장면에서 확인) 재생해 보세요. 이상하면 "직접 찍기"를 눌러 주세요.`);
+      await goTo(Math.min(data.n - 1, Math.round(r.tracer.tEnd * SR)));
+    } else if (r.need === 'nolaunch') {
+      data.tracer = null; trStage(0);
+      trMsg('공이 날아가는 장면을 못 찾았어요. 공이 화면에 보이는지, 삼각대로 고정해서 찍었는지 확인해 주세요. 직접 그리려면 "직접 찍기"를 눌러 주세요.');
+      drawFrame(data.k);
+    } else if (r.need === 'ball') {
+      data.tracer = { a: null, b: null, h: +$('trH').value / 100, c: +$('trC').value / 100, autoAfterBall: true };
+      await goTo(data.ph.address); trStage(1);
+      trMsg('공을 자동으로 못 찾았어요. 영상에서 티 위의 공을 찍어 주세요.');
+    } else {
+      data.tracer = { a: r.ball, b: null, h: +$('trH').value / 100, c: +$('trC').value / 100 };
+      await goTo(Math.min(data.n - 1, data.ph.impact + 6)); trStage(2);
+      trMsg('날아가는 공을 놓쳤어요. 공이 날아가 사라진 곳을 찍으면 곡선으로 그려 드려요.');
+    }
+  } catch (e) { log('공 추적 실패: ' + (e && e.message)); trMsg('공 추적 중 문제가 생겼어요. "직접 찍기"를 써 주세요.'); }
+  finally { $('trMake').disabled = $('trManual').disabled = false; }
 }
 
 // ---------------- 직접 선 긋기 ----------------
@@ -992,22 +1092,23 @@ function setPlay(on) {
   $('drawOn').addEventListener('click', () => { setPlay(false); setDraw(!drawMode); });
   $('drawUndo').addEventListener('click', () => { if (data && data.lines.length) { data.lines.pop(); drawFrame(data.k); } });
   $('drawClear').addEventListener('click', () => { if (data) { data.lines = []; drawFrame(data.k); } });
-  $('trMake').addEventListener('click', async () => {
+  $('trMake').addEventListener('click', () => { if (trPick) { trStage(0); drawFrame(data.k); return; } runAuto(); });
+  $('trManual').addEventListener('click', async () => {
     if (!data) return; setPlay(false); setDraw(false);
-    if (trPick) { trStage(0); drawFrame(data.k); return; }
     const p = data.pts[data.ph.address], sw = Math.hypot(p[J.L_SH][0] - p[J.R_SH][0], p[J.L_SH][1] - p[J.R_SH][1]);
     data.tracer = { a: [(p[J.L_AN][0] + p[J.R_AN][0]) / 2, Math.max(p[J.L_AN][1], p[J.R_AN][1]) + sw * 0.05], b: null, h: +$('trH').value / 100, c: +$('trC').value / 100 };
     trStage(1); await goTo(data.ph.address);
   });
-  $('trClear').addEventListener('click', () => { if (!data) return; data.tracer = null; trStage(0); drawFrame(data.k); });
+  $('trClear').addEventListener('click', () => { if (!data) return; data.tracer = null; trStage(0); trMsg(''); drawFrame(data.k); });
   for (const id of ['trH', 'trC']) $(id).addEventListener('input', () => {
-    if (!data || !data.tracer || !data.tracer.b) return;
+    if (!data || !data.tracer || !data.tracer.b || data.tracer.auto) return;
     data.tracer.h = +$('trH').value / 100; data.tracer.c = +$('trC').value / 100;
     const k = Math.min(data.n - 1, data.ph.impact + SR); if (data.k < data.ph.impact + 3) goTo(k); else drawFrame(data.k); });
   const cvv = $('view');
   cvv.addEventListener('pointerdown', async e => {
     if (!trPick || !data) return; e.preventDefault(); e.stopImmediatePropagation();
     const q = toXY(e);
+    if (trPick === 1 && data.tracer.autoAfterBall) { trStage(0); runAuto(q); return; }
     if (trPick === 1) { data.tracer.a = q; trStage(2); drawFrame(data.k); }
     else { data.tracer.b = q; trStage(0); await goTo(Math.min(data.n - 1, data.ph.impact + SR)); }
   }, true);
