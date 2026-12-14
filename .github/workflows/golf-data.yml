@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,7 +33,7 @@ jobs:
         run: |
           CSV=$(ls tools/courses/*.csv 2>/dev/null | head -1 || true)
           if [ -n "$CSV" ]; then
-            python tools/korea_golf_builder_v4.py --courses-csv "$CSV" --out build
+            python tools/korea_golf_builder_v4.py --courses-csv "$CSV" --out build --geocode --geocode-cache data/geocode_cache.json
           else
             python tools/korea_golf_builder_v4.py --out build
           fi
@@ -58,7 +58,7 @@ jobs:
         run: |
           git config user.name "golf-data-bot"
           git config user.email "golf-data-bot@users.noreply.github.com"
-          git add data/
+          git add data/  # geocode_cache.json(주소→위치 저장본)도 함께
           if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
           git commit -m "국내 골프장 데이터 갱신 ($(date +%F))"
           git pull --rebase -q

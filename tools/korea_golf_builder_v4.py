@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-대한민국 골프장 무료 데이터 구축기 v4
+대한민국 골프장 무료 데이터 구축기 v4.1
 v3 대비 수정:
   - 이름만이 아니라 '위치'로도 매칭 (CSV에 위도·경도 또는 좌표정보 X·Y가 있으면 사용)
     · 공식 좌표가 OSM 골프장 경계 안에 있으면 이름이 달라도 같은 곳으로 봄
@@ -13,6 +13,11 @@ v3 대비 수정:
   - 같은 OSM 골프장에 공식 목록 여러 곳이 매칭되면 '중복 매칭' 경고
   - 점검표 만드는 속도 개선 (골프장별 객체 수를 미리 세어 둠)
   - '내 스윙 코치' 거리측정기에 바로 넣을 수 있는 가벼운 JSON(korea_golf_app.json) 생성
+v4.1:
+  - 이름 비교 개선: (회원제)·퍼블릭·대중골프장 같은 꼬리말 제거, 한쪽 이름이 다른 쪽에 들어 있으면 같은 곳, 한글+영어 붙은 이름 나눠 비교
+  - 스크린골프·연습장·파크골프로 보이는 곳은 골프장 후보에서 제외
+  - --geocode: 좌표 없는 공식 목록은 주소로 대략 위치를 찾아(Nominatim) 위치+이름으로 매칭, 결과는 파일에 저장
+  - 이름이 비슷해도 위치가 멀면(체인 골프장의 다른 지점) 매칭하지 않음
 출처: © OpenStreetMap contributors (ODbL 1.0)
 
 사용법:
@@ -54,23 +59,55 @@ KR_LAT = (33.0, 39.0)
 KR_LON = (124.0, 132.0)
 
 
+TAIL_WORDS = ("컨트리클럽", "골프앤리조트", "골프리조트", "골프앤호텔", "골프호텔", "골프클럽", "골프코스", "대중골프장", "골프장",
+              "퍼블릭", "public", "리조트", "resort", "countryclub", "golfclub", "golfcourse", "golfresort", "golf", "cc", "gc")
+PAREN = re.compile(r"[(（\[].*?[)）\]]")
+NOT_COURSE = ("스크린", "screen", "연습장", "드라이빙레인지", "파크골프", "parkgolf", "실내")
+
+
 def norm(s):
     s = unicodedata.normalize("NFKC", str(s or "")).lower()
-    s = re.sub(r"[\s·ㆍ_\-()（）,，.&]+", "", s)
-    for suffix in ("컨트리클럽", "골프클럽", "골프장", "골프앤리조트", "골프리조트",
-                   "countryclub", "golfclub", "golfcourse", "cc", "gc"):
-        if s.endswith(suffix):
-            s = s[: -len(suffix)]
+    s = PAREN.sub("", s)                      # (회원제) (비회원제) 같은 괄호 설명 빼기
+    s = s.replace("㈜", "")
+    s = re.sub(r"[\s·ㆍ_\-,，.&'’]+", "", s)
+    changed = True
+    while changed:                             # 꼬리말이 여러 개 붙은 경우까지 반복해서 떼기
+        changed = False
+        for suffix in TAIL_WORDS:
+            if s.endswith(suffix) and len(s) > len(suffix) + 1:
+                s = s[: -len(suffix)]; changed = True
     return s
 
 
+def name_parts(n):
+    """'베어즈베스트청라GC Bears Best Cheongna GC' 처럼 한글·영어가 붙은 이름은 나눠서도 비교"""
+    out = {str(n or "")}
+    m = re.match(r"^(.*[가-힣][^A-Za-z]*?)\s+([A-Za-z][A-Za-z0-9 '&.\-]+)$", str(n or ""))
+    if m:
+        out |= {m.group(1), m.group(2)}
+    return out
+
+
+def is_not_course(names):
+    return any(any(w in unicodedata.normalize("NFKC", str(n)).lower().replace(" ", "") for w in NOT_COURSE) for n in names)
+
+
 def name_score(a, b):
-    a, b = norm(a), norm(b)
-    if not a or not b:
-        return 0.0
-    if a == b:
-        return 1.0
-    return SequenceMatcher(None, a, b).ratio()
+    best = 0.0
+    for bb in name_parts(b):
+        x, y = norm(a), norm(bb)
+        if not x or not y:
+            continue
+        if x == y:
+            return 1.0
+        sc = SequenceMatcher(None, x, y).ratio()
+        # 한쪽 이름이 다른 쪽에 통째로 들어 있으면(예: 건설공제조합세종필드 ⊃ 세종필드) 거의 같은 곳
+        # 단, '레이크'처럼 짧은 흔한 말이 긴 이름에 들어 있는 경우는 제외
+        short, long_ = (x, y) if len(x) <= len(y) else (y, x)
+        if short in long_ and (len(short) >= 4 or (len(short) >= 3 and len(long_) - len(short) <= 3)):
+            sc = max(sc, 0.86)
+        best = max(best, sc)
+    return best
 
 
 def haversine(a, b):
@@ -282,6 +319,58 @@ def read_courses(path, include_closed, xy_conv):
     return rows, skipped, used
 
 
+# ---------------- 주소 → 대략 위치 (OpenStreetMap Nominatim, 무료) ----------------
+# 이용 규칙: 1초에 1번 이하, 프로그램 이름 밝히기, 결과 저장해서 같은 주소는 다시 묻지 않기
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
+UA = "KoreaGolfFreeDataBuilder/4.1 (+https://github.com/sungwook-han/swing-coach)"
+
+
+def geocode_all(rows, cache_path):
+    cache = {}
+    if cache_path and Path(cache_path).exists():
+        cache = json.loads(Path(cache_path).read_text(encoding="utf-8"))
+    asked = 0
+
+    def ask(q):
+        nonlocal asked
+        if q in cache:
+            return cache[q]
+        time.sleep(1.1); asked += 1
+        try:
+            url = NOMINATIM + "?" + urlencode({"q": q, "format": "jsonv2", "countrycodes": "kr", "limit": 1, "accept-language": "ko"})
+            with urlopen(Request(url, headers={"User-Agent": UA}), timeout=30) as r:
+                res = json.loads(r.read().decode("utf-8"))
+            cache[q] = [float(res[0]["lon"]), float(res[0]["lat"])] if res else None
+        except Exception as e:
+            print(f"   [주소 찾기 실패] {q}: {str(e)[:80]}")
+            return None   # 실패는 저장하지 않음(다음에 다시 시도)
+        return cache[q]
+
+    found = {"주소": 0, "읍면동": 0, "시군구": 0}
+    for i, c in enumerate(rows):
+        if c["lonlat"] or not c["address"]:
+            continue
+        addr = re.sub(r"\s*\(.*?\)", "", c["address"]).strip()
+        toks = addr.split()
+        # 전체 주소 → 앞 3단어(시도 시군구 읍면동) → 앞 2단어(시도 시군구) 순서로 시도
+        tries = [(addr, "주소", 3000)]
+        if len(toks) > 3: tries.append((" ".join(toks[:3]), "읍면동", 12000))
+        if len(toks) > 2: tries.append((" ".join(toks[:2]), "시군구", 30000))
+        for q, level, radius in tries:
+            ll = ask(q)
+            if ll and KR_LAT[0] <= ll[1] <= KR_LAT[1] and KR_LON[0] <= ll[0] <= KR_LON[1]:
+                c["lonlat"], c["geo_level"], c["radius"] = ll, level, radius
+                found[level] += 1
+                break
+        if asked and asked % 50 == 0:
+            print(f"   주소 찾는 중... {i + 1}/{len(rows)}")
+            if cache_path:
+                Path(cache_path).write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding="utf-8")
+    if cache_path:
+        Path(cache_path).write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding="utf-8")
+    print(f"   주소로 위치 찾음: 정확한 주소 {found['주소']}곳, 읍면동 {found['읍면동']}곳, 시군구 {found['시군구']}곳 (새로 물어본 횟수 {asked})")
+
+
 # ---------------- 메인 ----------------
 def main():
     ap = argparse.ArgumentParser(description="대한민국 골프장 무료 데이터 구축기 v4 (OpenStreetMap)")
@@ -290,6 +379,8 @@ def main():
     ap.add_argument("--raw-json", help="이미 받은 osm_raw.json 재사용(다시 다운로드 안 함)")
     ap.add_argument("--include-closed", action="store_true", help="폐업·취소된 골프장도 목록에 포함")
     ap.add_argument("--xy-crs", help="CSV의 좌표정보 X·Y 좌표계 EPSG 번호 (예: 5174). pyproj 필요")
+    ap.add_argument("--geocode", action="store_true", help="좌표 없는 골프장은 주소로 대략 위치 찾기 (OpenStreetMap Nominatim, 1초에 1번)")
+    ap.add_argument("--geocode-cache", default="geocode_cache.json", help="주소→위치 결과 저장 파일 (다음 실행 때 다시 안 물어봄)")
     args = ap.parse_args()
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
 
@@ -310,6 +401,8 @@ def main():
         if not pts:
             continue
         t = e.get("tags", {})
+        if is_not_course([t[k] for k in NAME_KEYS if t.get(k)]):
+            continue   # 스크린골프·연습장·파크골프가 골프장으로 잘못 표시된 경우
         xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
         b = {"id": f'{e["type"]}/{e["id"]}',
              "name": next((t[k] for k in NAME_KEYS if t.get(k)), ""),
@@ -326,6 +419,14 @@ def main():
 
     def cands_near(p):
         return grid.get((int(p[0] / GRID), int(p[1] / GRID)), [])
+
+    def near_courses(p, R):
+        k = int(R / 5000) + 1; gx, gy = int(p[0] / GRID), int(p[1] / GRID); out = {}
+        for x in range(gx - k, gx + k + 1):
+            for y in range(gy - k, gy + k + 1):
+                for b in grid.get((x, y), []):
+                    out[b["id"]] = b
+        return list(out.values())
 
     def find_course(el):
         p = center(el)
@@ -386,6 +487,11 @@ def main():
         print(f"   폐업·취소로 제외: {skipped}곳 (--include-closed 로 포함 가능)")
     if not official:
         official = [{"official_name": b["name"], "address": "", "status": "", "lonlat": b["center"], "source_row": "OSM only"} for b in boundaries]
+    for c in official:
+        c.setdefault("geo_level", "공식 좌표" if c["lonlat"] else ""); c.setdefault("radius", NEAR_M)
+    if args.geocode and args.courses_csv:
+        print("   주소로 위치 찾는 중 (처음엔 몇 분 걸려요)...")
+        geocode_all(official, args.geocode_cache)
     with_xy = sum(1 for c in official if c["lonlat"])
     print(f"   공식 목록 {len(official)}곳 중 좌표 있음 {with_xy}곳")
 
@@ -395,22 +501,24 @@ def main():
     for c in official:
         nm = c["official_name"]; p = c["lonlat"]
         best, score, dist, how, check = None, 0.0, None, "", ""
+        R = c.get("radius", NEAR_M); exact = c.get("geo_level") in ("공식 좌표", "주소")
         if p:
-            # 위치 + 이름: 경계 안이면 큰 가산점, 3km 이내면 거리 가산점
+            # 위치 + 이름: 경계 안이면 큰 가산점, 가까울수록 거리 가산점 (반경은 위치 정확도에 따라 3~30km)
             cand = []
-            for b in cands_near(p):
+            for b in near_courses(p, R):
                 d = haversine(p, b["center"]) if b["center"] else 1e9
-                ins = inside_course(p, b)
-                if not ins and d > NEAR_M:
+                ins = exact and inside_course(p, b)
+                if not ins and d > R:
                     continue
                 s = max((name_score(nm, n) for n in bnames[b["id"]]), default=0.0)
-                total = s + (0.6 if ins else 0.0) + max(0.0, 0.3 * (1 - d / NEAR_M))
+                total = s + (0.6 if ins else 0.0) + max(0.0, 0.3 * (1 - d / R))
                 cand.append((total, s, d, ins, b))
             if cand:
                 total, s, d, ins, b = max(cand, key=lambda x: x[0])
                 if ins or s >= NAME_WITH_LOC_MIN:
                     best, score, dist = b, s, d
-                    how = "위치(경계 안)+이름" if ins and s >= NAME_WITH_LOC_MIN else ("위치(경계 안)" if ins else "이름+위치(3km 이내)")
+                    lv = c.get("geo_level") or "위치"
+                    how = "위치(경계 안)+이름" if ins and s >= NAME_WITH_LOC_MIN else ("위치(경계 안)" if ins else f"이름+위치({lv}, {round(R / 1000)}km 이내)")
                     if ins and s < NAME_WITH_LOC_MIN:
                         check = "경계 안이지만 이름이 많이 다름"
         if best is None:
@@ -420,15 +528,18 @@ def main():
                 if s > score:
                     best, score = b, s
             if best is not None and score >= NAME_ONLY_MIN:
-                how = "이름만"
                 dist = haversine(p, best["center"]) if p and best["center"] else None
-                check = "좌표로 확인 못 함" if not p else ("공식 좌표와 멀리 떨어짐" if dist and dist > NEAR_M else "")
+                if p and dist and dist > R * 1.5:
+                    best = None   # 이름은 비슷해도 위치가 다른 곳(체인 골프장 다른 지점 등) → 매칭 안 함
+                else:
+                    how = "이름만"
+                    check = "좌표로 확인 못 함" if not p else ""
             else:
                 best = None
         cnt = counts.get(best["id"], {}) if best else {}
         report.append({
             "골프장명": nm, "주소": c.get("address", ""), "영업상태": c.get("status", ""), "공식홀수": c.get("holes", ""),
-            "공식좌표": f'{c["lonlat"][1]:.6f},{c["lonlat"][0]:.6f}' if c["lonlat"] else "",
+            "공식좌표": f'{c["lonlat"][1]:.6f},{c["lonlat"][0]:.6f}' if c["lonlat"] else "", "위치출처": c.get("geo_level", ""),
             "OSM골프장매칭": best["name"] if best else "", "OSM_ID": best["id"] if best else "",
             "매칭방법": how, "이름매칭점수": round(score, 3) if best else "",
             "거리_m": round(dist) if best and dist is not None else "",

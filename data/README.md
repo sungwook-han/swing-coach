@@ -5,3 +5,5 @@
 
 출처: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)
 이 폴더의 데이터는 ODbL 1.0 라이선스를 따릅니다 (저장소의 MIT 라이선스가 아님).
+
+- geocode_cache.json: 공식 목록 주소 → 대략 위치. OpenStreetMap Nominatim으로 찾음 (© OpenStreetMap contributors, ODbL)
