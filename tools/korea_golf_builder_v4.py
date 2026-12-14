@@ -28,9 +28,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from difflib import SequenceMatcher
 
-SERVERS = [
+SERVERS = [   # 공개 Overpass 서버들 (한 곳이 바쁘거나 안 되면 다음 곳)
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
 QUERY = """
 [out:json][timeout:300];
@@ -91,11 +93,16 @@ def fetch_overpass():
                     "User-Agent": "KoreaGolfFreeDataBuilder/4.0 (OpenStreetMap research)",
                     "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
                 with urlopen(req, timeout=400) as r:
-                    return json.loads(r.read().decode("utf-8"))
+                    text = r.read().decode("utf-8")
+                data = json.loads(text)   # 바쁠 때는 JSON 대신 안내 페이지가 와서 여기서 실패 → 재시도
+                if "elements" not in data:
+                    raise ValueError("elements 없음")
+                print(f"   받음: {server} ({len(data['elements'])}개)")
+                return data
             except Exception as e:
                 last = e
-                print(f"[Overpass 재시도 {n+1}/3] {server} {e}")
-                time.sleep(5 * (n + 1))
+                print(f"[Overpass 재시도 {n+1}/3] {server} {str(e)[:120]}")
+                time.sleep(20 * (n + 1))
     raise RuntimeError(f"Overpass 요청 실패: {last}")
 
 
