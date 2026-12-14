@@ -221,16 +221,18 @@ def read_courses(path, include_closed, xy_conv):
         dialect = csv.excel
     reader = csv.DictReader(io.StringIO(text, newline=""), dialect=dialect)
     keys = [k for k in (reader.fieldnames or []) if k]
-    k_name = pick_key(keys, ("골프장명", "사업장명", "시설명", "업소명", "명칭", "name"), exclude=("구분", "업태", "상태", "지역", "시군", "시도"))
+    k_name = pick_key(keys, ("골프장명", "사업장명", "시설명", "업소명", "명칭", "이름", "name"), exclude=("구분", "업태", "상태", "지역", "시군", "시도", "사업자"))
     k_road = pick_key(keys, ("도로명",), exclude=("우편",))
     k_jibun = pick_key(keys, ("소재지", "지번"), exclude=("우편", "면적", "전화"))
     k_addr = pick_key(keys, ("주소", "address"), exclude=("우편", "전화"))
-    k_status = pick_key(keys, ("영업상태명", "상세영업상태명", "영업상태", "상태"))
+    k_status = pick_key(keys, ("영업상태명", "상세영업상태명", "영업상태"), exclude=("행정구역",))
     k_lat = pick_key(keys, ("위도", "latitude", "lat"))
     k_lon = pick_key(keys, ("경도", "longitude", "lon", "lng"))
     k_x = pick_key(keys, ("좌표정보(x)", "좌표정보x", "x좌표", "좌표x"))
     k_y = pick_key(keys, ("좌표정보(y)", "좌표정보y", "y좌표", "좌표y"))
-    used = {"이름": k_name, "도로명주소": k_road, "지번주소": k_jibun, "기타주소": k_addr,
+    k_holes = pick_key(keys, ("홀수", "홀"), exclude=("홀딩",))
+    k_region = pick_key(keys, ("시도명", "지역"), exclude=("코드",))
+    used = {"이름": k_name, "홀수": k_holes, "지역": k_region, "도로명주소": k_road, "지번주소": k_jibun, "기타주소": k_addr,
             "영업상태": k_status, "위도": k_lat, "경도": k_lon, "X": k_x, "Y": k_y}
     for r in reader:
         name = (r.get(k_name) or "").strip() if k_name else ""
@@ -263,7 +265,12 @@ def read_courses(path, include_closed, xy_conv):
                             lonlat = [lo, la]
                     except Exception:
                         pass
+        holes = to_float(r.get(k_holes)) if k_holes else None
+        region = (r.get(k_region) or "").strip() if k_region else ""
+        if region and addr and not addr.startswith(region[:2]):
+            addr = f"{region} {addr}"   # 소재지에 시도가 빠져 있으면 붙여 줌
         rows.append({"official_name": name, "address": addr, "status": status, "lonlat": lonlat,
+                     "holes": int(holes) if holes else "",
                      "source_row": json.dumps(r, ensure_ascii=False)})
     return rows, skipped, used
 
@@ -413,13 +420,14 @@ def main():
                 best = None
         cnt = counts.get(best["id"], {}) if best else {}
         report.append({
-            "골프장명": nm, "주소": c.get("address", ""), "영업상태": c.get("status", ""),
+            "골프장명": nm, "주소": c.get("address", ""), "영업상태": c.get("status", ""), "공식홀수": c.get("holes", ""),
             "공식좌표": f'{c["lonlat"][1]:.6f},{c["lonlat"][0]:.6f}' if c["lonlat"] else "",
             "OSM골프장매칭": best["name"] if best else "", "OSM_ID": best["id"] if best else "",
             "매칭방법": how, "이름매칭점수": round(score, 3) if best else "",
             "거리_m": round(dist) if best and dist is not None else "",
             "홀객체수": cnt.get("hole", 0), "그린객체수": cnt.get("green", 0), "티객체수": cnt.get("tee", 0),
             "페어웨이객체수": cnt.get("fairway", 0), "벙커객체수": cnt.get("bunker", 0), "해저드객체수": cnt.get("hazard", 0),
+            "홀데이터비율": (f'{min(100, round(100 * cnt.get("hole", 0) / c["holes"]))}%' if c.get("holes") else ""),
             "데이터상태": ("홀·그린 있음" if cnt.get("hole") and cnt.get("green") else
                          "상세 객체 일부 있음" if cnt else ("골프장 경계만 있음" if best else "OSM 미매칭/미등록")),
             "확인필요": check,
