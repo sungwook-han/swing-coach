@@ -98,6 +98,54 @@ export function patchDiff(gA, gB, w, h, cx, cy, r) {
   return n ? s / n : 0;
 }
 
+// 손떨림이 있을 때: A의 (ax,ay) 조각과 B의 (bx,by) 조각 비교
+export function patchDiff2(gA, gB, w, h, ax, ay, bx, by, r) {
+  let s = 0, n = 0; const R = Math.round(r), dx = Math.round(bx - ax), dy = Math.round(by - ay);
+  for (let y = Math.round(ay) - R; y <= Math.round(ay) + R; y++) for (let x = Math.round(ax) - R; x <= Math.round(ax) + R; x++) {
+    const x2 = x + dx, y2 = y + dy;
+    if (x < 0 || y < 0 || x >= w || y >= h || x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) continue;
+    s += Math.abs(gA[y * w + x] - gB[y2 * w + x2]); n++;
+  }
+  return n ? s / n : 0;
+}
+
+// 공이 아직 그 근처에 있는지: A의 공 조각을 B의 (bx,by) 주변 ±search px에서 찾아 가장 잘 맞는 차이 (작으면 아직 있음)
+export function patchMatch(gA, gB, w, h, ax, ay, bx, by, r, search = 4) {
+  let best = Infinity;
+  for (let oy = -search; oy <= search; oy++) for (let ox = -search; ox <= search; ox++) {
+    const v = patchDiff2(gA, gB, w, h, ax, ay, bx + ox, by + oy, r);
+    if (v < best) best = v;
+  }
+  return best;
+}
+
+// 공이 아직 그 자리에 있는지: 공만큼 밝은 점이 근처(±search px)에 남아 있는지로 판단
+// (조각을 픽셀 단위로 비교하면 손떨림으로 반 픽셀만 어긋나도 차이가 크게 나와서, 밝기로 봄)
+const diskMean = (g, w, h, cx, cy, r) => {
+  let s = 0, n = 0; const R = Math.max(1, r), r2 = R * R;
+  for (let y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+    if (x < 0 || y < 0 || x >= w || y >= h || (x - cx) ** 2 + (y - cy) ** 2 > r2) continue; s += g[y * w + x]; n++;
+  }
+  return n ? s / n : 0;
+};
+const ringMean = (g, w, h, cx, cy, r1, r2) => {
+  let s = 0, n = 0;
+  for (let y = Math.floor(cy - r2); y <= Math.ceil(cy + r2); y++) for (let x = Math.floor(cx - r2); x <= Math.ceil(cx + r2); x++) {
+    const q = (x - cx) ** 2 + (y - cy) ** 2; if (x < 0 || y < 0 || x >= w || y >= h || q < r1 * r1 || q > r2 * r2) continue; s += g[y * w + x]; n++;
+  }
+  return n ? s / n : 0;
+};
+// 반환값: 1이면 처음처럼 공이 있음, 0에 가까우면 공이 사라짐
+export function ballPresence(gA, gB, w, h, ax, ay, bx, by, d, search) {
+  const rin = Math.max(1, d * 0.3);
+  const ballA = diskMean(gA, w, h, ax, ay, rin), bgA = ringMean(gA, w, h, ax, ay, d * 1.2, d * 2);
+  const bgB = ringMean(gB, w, h, bx, by, d * 1.2, d * 2);
+  let peak = -Infinity;
+  for (let oy = -search; oy <= search; oy++) for (let ox = -search; ox <= search; ox++) peak = Math.max(peak, diskMean(gB, w, h, bx + ox, by + oy, rin));
+  const c = ballA - bgA; if (Math.abs(c) < 10) return 1;   // 공이 주변과 구분이 안 되면 판단 보류
+  return (peak - bgB) / c;
+}
+
 // 움직이는 작은 점 후보: 앞 장면과도, 뒤 장면과도 다른 곳 (3장면 차이 → 지나간 자리의 잔상 제거)
 export function candidates(gPrev, gCur, gNext, w, h, mask, d) {
   // 잡음 크기에 맞춰 문턱값 자동 조절
@@ -185,6 +233,8 @@ export function ransac(start, frames, d, opt = {}) {
     if (!best || used.length > best.used.length || (used.length === best.used.length && err < best.err)) best = { m, used, err };
   }
   if (!best) return null;
+  // 공은 실제로 멀리 날아가야 함 (제자리 흔들림·잡음 거르기)
+  { const u = best.used, f = u[0], l = u[u.length - 1]; if (Math.hypot(l.x - start.x, l.y - start.y) < d * 10 || Math.hypot(l.x - f.x, l.y - f.y) < d * 6) return null; }
   // 찾은 점들로 다시 정밀하게 맞추기 (2번)
   let m = best.m, used = best.used;
   for (let k = 0; k < 2; k++) {
