@@ -181,6 +181,7 @@ function distToSeg(p, a, b) {   // 점과 선분 사이 거리(m), 평면 근사
 
 // ---------- 상태 ----------
 let unit = store.get('rf.unit', 'm');
+let srcNote = '';
 let me = null, acc = null, course = { greens: [], holes: [] }, sel = null, autoSel = true, tap = null, loadedAt = null;
 const fmt = m => m == null ? '--' : unit === 'yd' ? Math.round(m / 0.9144) : Math.round(m);
 const uTxt = () => unit === 'yd' ? 'yd' : 'm';
@@ -203,9 +204,33 @@ function drawCourse() {
   }
 }
 
+// 미리 만들어 둔 국내 골프장 데이터 (data/korea_golf_app.json, 매주 OpenStreetMap에서 갱신)
+// 있으면 먼저 쓰고(빠르고 인터넷이 약해도 됨), 내 주변이 없으면 실시간으로 Overpass에 물어봄
+let bundled = null;
+function loadBundled() {
+  if (!bundled) bundled = fetch('data/korea_golf_app.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  return bundled;
+}
+async function fromBundled(lat, lng) {
+  const data = await loadBundled();
+  if (!data || !Array.isArray(data.courses)) return null;
+  const near = data.courses.filter(c => c.c && dist([lat, lng], c.c) < 3000 && ((c.holes && c.holes.length) || (c.greens && c.greens.length)));
+  if (!near.length) return null;
+  const g = pts => pts.map(([la, lo]) => ({ lat: la, lon: lo }));
+  const elements = [];
+  for (const c of near) {
+    for (const h of c.holes || []) elements.push({ tags: { golf: 'hole', ref: h.ref || '', par: h.par || '' }, geometry: g(h.l) });
+    for (const poly of c.greens || []) elements.push({ tags: { golf: 'green' }, geometry: g(poly) });
+  }
+  return { elements, names: near.map(c => c.name).filter(Boolean), generated: data.generated };
+}
+
 // OpenStreetMap에서 주변 골프장 데이터 가져오기 (Overpass API)
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 async function loadCourse(lat, lng) {
+  const pre = await fromBundled(lat, lng);
+  if (pre) { srcNote = `${pre.names.slice(0, 2).join(', ')} · 지도 ${pre.generated || ''}`; return parseCourse({ elements: pre.elements }); }
+  srcNote = '';
   const key = `rf.osm.${lat.toFixed(2)},${lng.toFixed(2)}`;
   let data = store.get(key, null);
   if (!data || Date.now() - data.t > 7 * 864e5) {
@@ -241,7 +266,7 @@ function parseCourse(json) {
   holes.sort((a, b) => (parseInt(a.ref) || 99) - (parseInt(b.ref) || 99));
   const custom = store.get('rf.custom', []).map((c, i) => ({ center: c, name: `지정 ${i + 1}`, custom: true, poly: null }));
   course = { greens: greens.concat(custom), holes };
-  $('courseT').textContent = holes.length ? `홀 ${holes.length}개` : greens.length ? `그린 ${greens.length}개` : '';
+  $('courseT').textContent = (srcNote ? srcNote + ' · ' : '') + (holes.length ? `홀 ${holes.length}개` : greens.length ? `그린 ${greens.length}개` : '');
   if (!greens.length && !holes.length && !custom.length) msg('이 근처는 지도에 그린 정보가 없어요. 지도에서 그린 위치를 꾹 누르거나 "그린 직접 지정"을 눌러 주세요.', true);
   else msg('');
   pickAuto(); drawCourse(); update();
