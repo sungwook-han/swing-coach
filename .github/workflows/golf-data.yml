@@ -1,0 +1,60 @@
+# 매주 OpenStreetMap에서 국내 골프장 데이터를 받아 거리측정기용 파일(data/korea_golf_app.json)을 갱신
+name: 국내 골프장 데이터 갱신
+
+on:
+  schedule:
+    - cron: "17 19 * * 0"   # 매주 월요일 새벽 4시 17분(한국 시간)
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - "tools/korea_golf_builder_v4.py"
+      - "tools/courses/**"
+      - ".github/workflows/golf-data.yml"
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: golf-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 골프장 데이터 만들기
+        run: |
+          CSV=$(ls tools/courses/*.csv 2>/dev/null | head -1 || true)
+          if [ -n "$CSV" ]; then
+            python tools/korea_golf_builder_v4.py --courses-csv "$CSV" --out build
+          else
+            python tools/korea_golf_builder_v4.py --out build
+          fi
+      - name: 결과 옮기기
+        run: |
+          mkdir -p data
+          cp build/korea_golf_app.json data/korea_golf_app.json
+          cp build/golf_course_completeness.csv data/golf_course_completeness.csv
+          cp build/README_먼저읽기.txt data/README_골프장데이터.txt
+      - name: 바뀐 게 있으면 저장
+        run: |
+          git config user.name "golf-data-bot"
+          git config user.email "golf-data-bot@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "국내 골프장 데이터 갱신 ($(date +%F))"
+          git pull --rebase -q
+          git push
+          echo "CHANGED=1" >> "$GITHUB_ENV"
+      - name: 사이트 다시 배포
+        if: env.CHANGED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || echo "배포 요청 실패(다음 변경 때 반영돼요)"
