@@ -28,6 +28,8 @@ h1,h2{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;lin
 .top p{margin:6px 0 0;opacity:.9;max-width:36em}
 .guideLink{display:inline-flex;align-items:center;min-height:40px;margin-top:8px;padding:0 14px;border-radius:99px;background:#ffd23f;color:#10231a;font-weight:700;text-decoration:none;font-size:15px}
 .guideLink:focus-visible{outline:3px solid #fff}
+.navRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;padding-right:76px;position:relative;z-index:1}.navRow .guideLink{margin-top:0}
+.guideLink.rf{background:#fff;color:#0f4224}
 .top svg.flag{position:absolute;right:max(5vw,16px);top:14px;width:62px;height:90px}
 main{max-width:720px;margin:-52px auto 0;padding:0 max(4vw,12px) 40px;position:relative}
 .card{background:var(--card);border-radius:18px;padding:18px;box-shadow:0 6px 24px #0b2a1622;margin-bottom:16px}
@@ -95,7 +97,9 @@ main{max-width:720px;margin:-52px auto 0;padding:0 max(4vw,12px) 40px;position:r
 #vcard.big{position:fixed;inset:0;z-index:50;margin:0;border-radius:0;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 calc(8px + env(safe-area-inset-bottom))}
 #vcard.big .stage{flex:1 1 auto;border-radius:0;display:flex}
 #vcard.big #view{width:100%;height:100%;max-height:none}
-#vcard.big .legend{display:none}
+#vcard.big .legend,#vcard.big #layers,#vcard.big #drawBar,#vcard.big #trBar{display:none}
+#vcard.big .ctrl{margin-top:6px}
+#vcard.big .ctrl button{min-height:40px}
 #vcard.big .ctrl{padding-inline:10px}
 #vcard.big button{background:#1e1e1e;color:#fff;border-color:#444}
 #vcard.big button.on,#vcard.big button.main{background:var(--green);border-color:var(--green)}
@@ -107,7 +111,11 @@ button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--fla
 button.on{background:var(--green);color:#fff;border-color:var(--green)}
 button.main{background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
 #view.drawing{touch-action:none;cursor:crosshair}
-#layers button,#drawBar button{padding:0 12px;min-height:40px;font-size:14px}
+.sl{display:flex;align-items:center;gap:8px;flex:1 1 140px;font-size:14px}
+.sl input{flex:1;accent-color:#ef4444;height:40px}
+#vcard.big .sl{color:#ddd}
+#trNote{font-weight:700;color:#ef4444 !important}
+#trBar button,#layers button,#drawBar button{padding:0 12px;min-height:40px;font-size:14px}
 #scrub{flex:1 1 100px;accent-color:var(--green);height:44px}
 .score{display:flex;align-items:baseline;gap:10px;margin:4px 0 12px}
 .score b{font-family:"Black Han Sans",sans-serif;font-size:clamp(40px,10vw,56px);font-weight:400;color:var(--green);line-height:1}
@@ -137,7 +145,7 @@ ul{padding-left:1.2em;margin:8px 0 0}
 <body>
 <header class="top">
   <h1>내 스윙 코치</h1>
-  <a class="guideLink" href="guide.html">처음이라면 · 사용 방법 보기 →</a>
+  <div class="navRow"><a class="guideLink" href="guide.html">처음이라면 · 사용 방법 보기 →</a><a class="guideLink rf" href="rangefinder.html">거리측정기</a></div>
   <p>스윙 영상을 넣으면 관절선을 그려서 템포, 머리 고정, 팔·무릎·척추 각도를 봐 줘요. 영상은 이 폰 안에서만 분석돼요.</p>
   <svg class="flag" viewBox="0 0 62 90" aria-hidden="true"><rect x="10" y="6" width="3" height="80" fill="#fff"/><path d="M13 8 L56 20 L13 34Z" fill="#ffd23f"/><ellipse cx="12" cy="86" rx="12" ry="3" fill="#0f4224"/></svg>
 </header>
@@ -196,8 +204,16 @@ ul{padding-left:1.2em;margin:8px 0 0}
         <span class="note">속도</span><button data-s="0.25">0.25x</button><button data-s="0.5" class="on">0.5x</button><button data-s="1">1x</button>
       </div>
       <div class="ctrl" id="layers">
-        <span class="note">표시</span><button data-l="skel">관절선</button><button data-l="legs">다리 라인</button><button data-l="center">중심선</button><button data-l="hand">손 네모</button><button data-l="trail">손 궤적</button><button data-l="head">머리 원</button>
+        <span class="note">표시</span><button data-l="skel">관절선</button><button data-l="legs">다리 라인</button><button data-l="center">중심선</button><button data-l="hand">손 네모</button><button data-l="trail">손 궤적</button><button data-l="head">머리 원</button><button data-l="tracer">공 궤적</button>
       </div>
+      <div class="ctrl" id="trBar">
+        <span class="note">샷 트레이서</span><button id="trMake">궤적 만들기</button><button id="trClear">지우기</button>
+      </div>
+      <div class="ctrl" id="trAdj" style="display:none">
+        <label class="sl">높이<input type="range" id="trH" min="0" max="100" value="45"></label>
+        <label class="sl">휘어짐<input type="range" id="trC" min="-100" max="100" value="0"></label>
+      </div>
+      <p class="note" id="trNote" style="display:none;margin:6px 0 0"></p>
       <div class="ctrl" id="drawBar">
         <span class="note">그리기</span><button id="drawOn">선 긋기</button><button id="drawUndo">되돌리기</button><button id="drawClear">모두 지우기</button>
       </div>
@@ -443,7 +459,7 @@ async function analyze(file, knownDur) {
     d.recorded = !!knownDur;
     if (data) data.release();
     clearCompare();
-    data = d; data.k = d.ph.address; data.lines = []; setDraw(false);
+    data = d; data.k = d.ph.address; data.lines = []; setDraw(false); data.tracer = null; trStage(0);
     const items = makeItems(d.r, view, hand);
     if (d.cut) items.push({ title: '참고', value: '', sub: '', ok: true, tip: `영상이 길어서 앞 ${MAX_SEC}초만 분석했어요.` });
     showResult(items);
@@ -490,7 +506,7 @@ function label(g, u, lines, col) {
 
 // 표시할 것들 (폰에 기억)
 const SHOW_KEY = 'swingcoach.show';
-let show = { skel: true, legs: true, center: true, hand: true, trail: true, head: true };
+let show = { skel: true, legs: true, center: true, hand: true, trail: true, head: true, tracer: true };
 try { Object.assign(show, JSON.parse(localStorage.getItem(SHOW_KEY) || '{}')); } catch {}
 function syncLayers() { for (const b of $('layers').querySelectorAll('button')) b.classList.toggle('on', !!show[b.dataset.l]); }
 
@@ -556,12 +572,66 @@ function drawFrame(k) {
     g.fillStyle = '#ff7a00';
     for (const j of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { g.beginPath(); g.arc(p[j][0], p[j][1], 3.5 * u, 0, 7); g.fill(); }
   }
+  drawTracer(g, k, u);
   drawLines(g, u);
   const m = frameMetrics(p, data.hand), [nm, col] = phaseName(k, data.ph);
   const lines = [nm, `척추 ${Math.round(m.spine)}°`, `리드팔 ${Math.round(m.leadArm)}°`, `무릎 ${Math.round(m.knee)}°`];
   if (show.legs) lines.push(`무릎 간격 ${Math.round(kneeGap(p))}%`);
   label(g, u, lines, col);
   if (cmp && cmp.mode === 'side') drawPro(k);
+}
+
+// ---------------- 샷 트레이서 ----------------
+// 공 시작점(a)과 끝점(b)을 찍으면 그 사이를 공이 날아가는 곡선으로 그림. 임팩트부터 1초 동안 꼬리가 자라남
+let trPick = 0;   // 0 = 안 찍는 중, 1 = 공 위치 찍기, 2 = 끝점 찍기
+function trStage(n) {
+  trPick = n;
+  const note = $('trNote');
+  note.style.display = n ? 'block' : 'none';
+  note.textContent = n === 1 ? '① 영상에서 공 위치(티 위의 공)를 찍어 주세요' : n === 2 ? '② 공이 날아가 사라진 곳(또는 가장 멀리 보인 곳)을 찍어 주세요' : '';
+  $('view').classList.toggle('drawing', !!n || drawMode);
+  $('trMake').classList.toggle('on', !!n);
+  $('trAdj').style.display = data && data.tracer && !n ? 'flex' : 'none';
+}
+function trPoint(tr, t) {
+  // 3차 베지어 곡선: 끝점을 지나치지 않고 부드럽게 도착 (높이 = 위로 볼록, 휘어짐 = 끝쪽에서 옆으로)
+  const [ax, ay] = tr.a, [bx, by] = tr.b, L = Math.hypot(bx - ax, by - ay);
+  const c1 = [ax + (bx - ax) * 0.25, ay + (by - ay) * 0.25 - tr.h * L * 0.55];
+  const c2 = [ax + (bx - ax) * 0.7 + tr.c * L * 0.45, ay + (by - ay) * 0.7 - tr.h * L * 0.3];
+  const e = 1 - (1 - t) * (1 - t), m = 1 - e;              // 멀어질수록 느려 보이게
+  const w0 = m * m * m, w1 = 3 * m * m * e, w2 = 3 * m * e * e, w3 = e * e * e;
+  return [w0 * ax + w1 * c1[0] + w2 * c2[0] + w3 * bx, w0 * ay + w1 * c1[1] + w2 * c2[1] + w3 * by];
+}
+function drawTracer(g, k, u) {
+  const tr = data.tracer; if (!tr || !show.tracer) return;
+  if (trPick === 2 || k < data.ph.impact) {
+    if (trPick) { g.fillStyle = '#ef4444'; g.beginPath(); g.arc(tr.a[0], tr.a[1], 5 * u, 0, 7); g.fill(); }
+    return;
+  }
+  const prog = Math.min(1, (k - data.ph.impact) / (SR * 1.0));   // 임팩트 후 1초 동안 자라남
+  if (prog <= 0) return;
+  const N = 48, end = Math.max(2, Math.round(N * prog)), P = [];
+  for (let i = 0; i <= end; i++) P.push(trPoint(tr, i / N));
+  // 가까운 쪽은 굵게, 먼 쪽은 가늘게 (띠 모양)
+  const W = t => (11 * (1 - t) + 1.6 * t) * u;
+  const left = [], right = [];
+  for (let i = 0; i < P.length; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)];
+    let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+    const w = W(i / N) / 2; left.push([P[i][0] + nx * w, P[i][1] + ny * w]); right.push([P[i][0] - nx * w, P[i][1] - ny * w]);
+  }
+  g.save();
+  const grd = g.createLinearGradient(P[0][0], P[0][1], P[P.length - 1][0], P[P.length - 1][1]);
+  grd.addColorStop(0, 'rgba(239,68,68,0.55)'); grd.addColorStop(0.25, 'rgba(239,68,68,0.9)'); grd.addColorStop(1, 'rgba(248,113,113,0.95)');
+  g.fillStyle = grd; g.shadowColor = 'rgba(239,68,68,0.8)'; g.shadowBlur = 10 * u;
+  g.beginPath(); g.moveTo(left[0][0], left[0][1]);
+  for (const q of left) g.lineTo(q[0], q[1]);
+  for (let i = right.length - 1; i >= 0; i--) g.lineTo(right[i][0], right[i][1]);
+  g.closePath(); g.fill();
+  // 공(머리 부분)
+  const hd = P[P.length - 1]; g.shadowBlur = 6 * u; g.fillStyle = '#fff';
+  g.beginPath(); g.arc(hd[0], hd[1], Math.max(1.5, W(end / N) * 0.45), 0, 7); g.fill();
+  g.restore();
 }
 
 // ---------------- 직접 선 긋기 ----------------
@@ -592,7 +662,7 @@ function toXY(e) {
   const ox = (r.width - cv.width * s) / 2, oy = (r.height - cv.height * s) / 2;
   return [(e.clientX - r.left - ox) / s / data.sc, (e.clientY - r.top - oy) / s / data.sc];
 }
-function setDraw(on) { drawMode = on; $('view').classList.toggle('drawing', on); $('drawOn').classList.toggle('on', on); $('drawOn').textContent = on ? '선 긋기 끝' : '선 긋기'; }
+function setDraw(on) { if (on && trPick) trStage(0); drawMode = on; $('view').classList.toggle('drawing', on); $('drawOn').classList.toggle('on', on); $('drawOn').textContent = on ? '선 긋기 끝' : '선 긋기'; }
 
 // ---------------- 프로와 비교 ----------------
 let cmp = null;   // { pro, mode, cache, slow }
@@ -922,7 +992,25 @@ function setPlay(on) {
   $('drawOn').addEventListener('click', () => { setPlay(false); setDraw(!drawMode); });
   $('drawUndo').addEventListener('click', () => { if (data && data.lines.length) { data.lines.pop(); drawFrame(data.k); } });
   $('drawClear').addEventListener('click', () => { if (data) { data.lines = []; drawFrame(data.k); } });
+  $('trMake').addEventListener('click', async () => {
+    if (!data) return; setPlay(false); setDraw(false);
+    if (trPick) { trStage(0); drawFrame(data.k); return; }
+    const p = data.pts[data.ph.address], sw = Math.hypot(p[J.L_SH][0] - p[J.R_SH][0], p[J.L_SH][1] - p[J.R_SH][1]);
+    data.tracer = { a: [(p[J.L_AN][0] + p[J.R_AN][0]) / 2, Math.max(p[J.L_AN][1], p[J.R_AN][1]) + sw * 0.05], b: null, h: +$('trH').value / 100, c: +$('trC').value / 100 };
+    trStage(1); await goTo(data.ph.address);
+  });
+  $('trClear').addEventListener('click', () => { if (!data) return; data.tracer = null; trStage(0); drawFrame(data.k); });
+  for (const id of ['trH', 'trC']) $(id).addEventListener('input', () => {
+    if (!data || !data.tracer || !data.tracer.b) return;
+    data.tracer.h = +$('trH').value / 100; data.tracer.c = +$('trC').value / 100;
+    const k = Math.min(data.n - 1, data.ph.impact + SR); if (data.k < data.ph.impact + 3) goTo(k); else drawFrame(data.k); });
   const cvv = $('view');
+  cvv.addEventListener('pointerdown', async e => {
+    if (!trPick || !data) return; e.preventDefault(); e.stopImmediatePropagation();
+    const q = toXY(e);
+    if (trPick === 1) { data.tracer.a = q; trStage(2); drawFrame(data.k); }
+    else { data.tracer.b = q; trStage(0); await goTo(Math.min(data.n - 1, data.ph.impact + SR)); }
+  }, true);
   cvv.addEventListener('pointerdown', e => { if (!drawMode || !data) return; e.preventDefault(); cvv.setPointerCapture(e.pointerId); const q = toXY(e); temp = { a: q, b: q }; drawFrame(data.k); });
   cvv.addEventListener('pointermove', e => { if (!temp) return; e.preventDefault(); temp.b = toXY(e); drawFrame(data.k); });
   const endLine = () => { if (!temp) return; const L = temp; temp = null;

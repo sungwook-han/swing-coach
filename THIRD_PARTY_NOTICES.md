@@ -20,7 +20,21 @@
 - 라이선스: Apache License 2.0 → 전문은 [`third_party/MEDIAPIPE_LICENSE.txt`](third_party/MEDIAPIPE_LICENSE.txt)
 - 변경 사항: 없음 (원본 그대로 포함)
 
-## 3. 글꼴 (Google Fonts에서 불러옴, 저장소에는 포함되지 않음)
+## 3. Leaflet (지도 표시 라이브러리)
+
+- 포함된 파일: `vendor/leaflet/` (leaflet.js, leaflet.css, images)
+- 출처: npm 패키지 `leaflet` 1.9.4 (https://leafletjs.com)
+- 저작권: Copyright (c) 2010-2023, Volodymyr Agafonkin; Copyright (c) 2010-2011, CloudMade
+- 라이선스: BSD 2-Clause → 전문은 [`vendor/leaflet/LICENSE.txt`](vendor/leaflet/LICENSE.txt)
+- 변경 사항: 없음
+
+## 4. OpenStreetMap 지도 타일과 골프장 데이터 (저장소에는 포함되지 않음)
+
+- 거리측정기에서 지도 그림은 OpenStreetMap 타일 서버, 골프장 그린·홀 정보는 Overpass API를 통해 사용할 때 불러옵니다.
+- 데이터: © OpenStreetMap 기여자, Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
+- 지도 화면 오른쪽 아래에 출처를 표시합니다.
+
+## 5. 글꼴 (Google Fonts에서 불러옴, 저장소에는 포함되지 않음)
 
 - Black Han Sans — Copyright Zess Type, SIL Open Font License 1.1
 - Noto Sans KR — Copyright Google LLC / Adobe, SIL Open Font License 1.1

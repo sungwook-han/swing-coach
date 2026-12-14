@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0f4224">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>거리측정기 · 내 스윙 코치</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE: 필드에서 한 손으로 쓰는 계기판, 숫자가 주인공
+   IDEA: 캐디가 들고 다니는 야디지북 + 레이저 거리측정기 뷰파인더
+   PICTURE: 화면 전체를 채운 코스 지도 / 카메라 뷰파인더
+   COLOUR and TYPE: 페어웨이 초록 바탕 패널, 깃발 노랑 강조 / Black Han Sans 숫자 + Noto Sans KR
+   LAYOUT: 전체 화면, 위에 홀 선택·모드 전환, 아래에 큰 거리 숫자 */
+:root{--green:#1d6b3a;--deep:#0f4224;--flag:#ffd23f;--ink:#fff;--glass:rgba(10,32,18,.86)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1a10;color:#fff;font:16px/1.4 "Noto Sans KR",system-ui,sans-serif;overscroll-behavior:none}
+#app{position:fixed;inset:0}
+#map,#camWrap{position:absolute;inset:0}
+#map{background:#cfe3c9}
+button{font:inherit;color:#fff;background:var(--glass);border:1px solid #ffffff2e;border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+button.on{background:var(--flag);color:#10231a;border-color:var(--flag);font-weight:700}
+.top{position:absolute;left:0;right:0;top:0;z-index:1000;display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 10px 0;pointer-events:none}
+.top>*{pointer-events:auto}
+.top .sp{flex:1}
+.seg{display:flex;background:var(--glass);border-radius:12px;padding:3px;gap:3px;border:1px solid #ffffff2e}
+.seg button{border:0;background:transparent;min-height:38px;padding:0 12px;backdrop-filter:none}
+.seg button.on{background:var(--flag)}
+#holeBtn{font-weight:700}
+.panel{position:absolute;left:0;right:0;bottom:0;z-index:1000;padding:12px 12px calc(env(safe-area-inset-bottom) + 12px);pointer-events:none}
+.panel>*{pointer-events:auto}
+.card{background:var(--glass);border:1px solid #ffffff24;border-radius:18px;padding:12px 14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.dist{display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:end;text-align:center;gap:4px}
+.dist small{display:block;font-size:13px;color:#cfe3d5}
+.dist b{font:400 clamp(30px,9vw,42px)/1 "Black Han Sans",sans-serif;white-space:nowrap}
+.dist .c b{font-size:clamp(52px,17vw,78px);color:var(--flag)}
+.dist i{font-style:normal;font-size:.45em;margin-left:2px}
+.meta{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:#cfe3d5;margin-top:6px}
+.tapInfo{margin-top:8px;padding-top:8px;border-top:1px solid #ffffff22;font-size:15px;display:none}
+.tapInfo b{color:var(--flag)}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.row button{flex:1 1 auto}
+#msg{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 66px);z-index:1000;display:none;background:#7c2d12e6;border-radius:12px;padding:10px 14px;font-size:14px}
+#msg.info{background:var(--glass)}
+.sheet{position:absolute;inset:0;z-index:2000;background:#000a;display:none;align-items:flex-end}
+.sheet.open{display:flex}
+.sheet .in{background:#0f2a19;width:100%;max-height:70vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(env(safe-area-inset-bottom) + 16px)}
+.sheet h2{font:400 24px/1.1 "Black Han Sans",sans-serif;margin:0 0 10px}
+.holes{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.holes button{min-height:52px;font-weight:700;font-size:18px}
+.sheet p{color:#cfe3d5;font-size:14px}
+label.f{display:block;margin:10px 0 4px;font-size:14px;color:#cfe3d5}
+input[type=number],select{font:inherit;font-size:16px;width:100%;min-height:44px;border-radius:10px;border:1px solid #ffffff40;background:#0b1a10;color:#fff;padding:0 10px}
+/* 지도 마커 */
+.me{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px #2563eb44}
+.pinI{font:400 14px/1 "Black Han Sans",sans-serif;color:#10231a;background:var(--flag);border-radius:8px;padding:4px 6px;white-space:nowrap;box-shadow:0 2px 6px #0007;transform:translate(-50%,-130%);display:inline-block}
+.tapI{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #f43f5e}
+.lbl{font:700 13px/1 "Noto Sans KR",sans-serif;background:#000c;color:#fff;border-radius:6px;padding:4px 6px;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-bottom{bottom:calc(env(safe-area-inset-bottom) + 0px)}
+/* 카메라 모드 */
+#camWrap{display:none;z-index:900;background:#000;overflow:hidden;touch-action:none}
+#camWrap.open{display:block}
+#camV,#camFreeze{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:center}
+#camFreeze{display:none}
+.mk{position:absolute;left:0;right:0;height:44px;margin-top:-22px;touch-action:none;cursor:ns-resize}
+.mk::before{content:"";position:absolute;left:0;right:0;top:21px;height:2px;background:var(--flag);box-shadow:0 0 0 1px #000a}
+.mk span{position:absolute;right:10px;top:6px;background:var(--flag);color:#10231a;font-weight:700;font-size:13px;border-radius:8px;padding:6px 10px}
+.mk em{position:absolute;left:50%;top:14px;width:16px;height:16px;margin-left:-8px;border:2px solid var(--flag);border-radius:50%;font-style:normal}
+#camGuide{position:absolute;left:50%;width:2px;margin-left:-1px;background:repeating-linear-gradient(var(--flag) 0 6px,transparent 6px 12px);pointer-events:none}
+.camRead{text-align:center}
+.camRead b{font:400 clamp(56px,18vw,84px)/1 "Black Han Sans",sans-serif;color:var(--flag)}
+.camRead small{display:block;color:#cfe3d5;font-size:13px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map" role="application" aria-label="골프 코스 지도"></div>
+  <div id="camWrap" aria-label="카메라 거리 재기">
+    <video id="camV" playsinline muted autoplay></video>
+    <canvas id="camFreeze"></canvas>
+    <div id="camGuide"></div>
+    <div class="mk" id="mkTop" style="top:38%"><em></em><span>깃대 꼭대기</span></div>
+    <div class="mk" id="mkBot" style="top:62%"><em></em><span>깃대 밑동</span></div>
+  </div>
+
+  <div class="top">
+    <button id="back" aria-label="스윙 분석으로 돌아가기">←</button>
+    <button id="holeBtn">홀 선택 ▾</button>
+    <span class="sp"></span>
+    <div class="seg" role="tablist"><button id="mMap" class="on" role="tab">지도</button><button id="mCam" role="tab">카메라</button></div>
+  </div>
+  <div id="msg" role="status"></div>
+
+  <div class="panel" id="mapPanel">
+    <div class="card">
+      <div class="dist" aria-live="polite">
+        <div><small>앞</small><b id="dF">--</b></div>
+        <div class="c"><small id="cLbl">그린 가운데</small><b id="dC">--</b></div>
+        <div><small>뒤</small><b id="dB">--</b></div>
+      </div>
+      <div class="meta"><span id="gpsT">위치 찾는 중...</span><span id="courseT"></span></div>
+      <div class="tapInfo" id="tapInfo"></div>
+      <div class="row"><button id="bMe">내 위치</button><button id="bGreen">그린 직접 지정</button><button id="bUnit">m</button></div>
+    </div>
+  </div>
+
+  <div class="panel" id="camPanel" style="display:none">
+    <div class="card">
+      <div class="camRead" aria-live="polite"><b id="camD">--</b><small id="camSub">노란 선 두 개를 깃대 꼭대기와 밑동에 맞추세요</small></div>
+      <div class="row">
+        <div class="seg" id="zoomSeg"><button data-z="1" class="on">1x</button><button data-z="2">2x</button><button data-z="4">4x</button></div>
+        <button id="bFreeze">화면 멈춤</button><button id="bCal">보정</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet" id="holeSheet"><div class="in">
+    <h2>홀 선택</h2>
+    <div class="holes" id="holeList"></div>
+    <p id="holeNote"></p>
+    <div class="row"><button id="holeAuto">가장 가까운 홀 자동</button><button id="holeClose">닫기</button></div>
+  </div></div>
+
+  <div class="sheet" id="calSheet"><div class="in">
+    <h2>카메라 보정</h2>
+    <p>거리를 아는 깃대(또는 같은 높이의 물체)에 노란 선을 맞춘 뒤, 실제 거리를 넣으면 이 폰 카메라에 맞게 계산이 정확해져요. 지도 모드의 그린 거리를 넣어도 돼요.</p>
+    <label class="f" for="flagH">깃대 높이</label>
+    <select id="flagH"><option value="2.13">2.13m (7피트, 대부분)</option><option value="2.44">2.44m (8피트)</option><option value="2.0">2.0m</option><option value="1.5">1.5m (연습장 깃대 등)</option></select>
+    <label class="f" for="calDist">지금 맞춘 깃대까지 실제 거리 (m)</label>
+    <input type="number" id="calDist" inputmode="decimal" min="5" max="400" placeholder="예: 120">
+    <div class="row"><button id="calSave" class="on">보정 저장</button><button id="calReset">기본값으로</button><button id="calClose">닫기</button></div>
+  </div></div>
+</div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+// ---------- 거리 계산 ----------
+const R = 6371008.8, rad = d => d * Math.PI / 180;
+function dist(a, b) {   // 두 위경도 사이 거리(m)
+  const dLat = rad(b[0] - a[0]), dLng = rad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function centroid(poly) { let la = 0, ln = 0; for (const p of poly) { la += p[0]; ln += p[1]; } return [la / poly.length, ln / poly.length]; }
+// 그린 앞·뒤: 내 위치에서 그린 가운데로 가는 직선이 그린 경계와 만나는 가까운 점·먼 점
+function frontBack(me, poly) {
+  const c = centroid(poly), k = Math.cos(rad(me[0]));
+  const P = q => [(q[1] - me[1]) * k * R * Math.PI / 180, (q[0] - me[0]) * R * Math.PI / 180];   // 평면 좌표(m)
+  const C = P(c), L = Math.hypot(C[0], C[1]); if (L < 1) return null;
+  const ux = C[0] / L, uy = C[1] / L;
+  const ts = [];
+  for (let i = 0; i < poly.length; i++) {
+    const A = P(poly[i]), B = P(poly[(i + 1) % poly.length]);
+    const ex = B[0] - A[0], ey = B[1] - A[1], den = ux * ey - uy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = (A[0] * ey - A[1] * ex) / den, s = (A[0] * uy - A[1] * ux) / den;
+    if (s >= 0 && s <= 1 && t > 0) ts.push(t);
+  }
+  if (ts.length < 2) return null;
+  return [Math.min(...ts), Math.max(...ts)];
+}
+function distToSeg(p, a, b) {   // 점과 선분 사이 거리(m), 평면 근사
+  const k = Math.cos(rad(p[0])), m = R * Math.PI / 180;
+  const ax = (a[1] - p[1]) * k * m, ay = (a[0] - p[0]) * m, bx = (b[1] - p[1]) * k * m, by = (b[0] - p[0]) * m;
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+// ---------- 상태 ----------
+let unit = store.get('rf.unit', 'm');
+let me = null, acc = null, course = { greens: [], holes: [] }, sel = null, autoSel = true, tap = null, loadedAt = null;
+const fmt = m => m == null ? '--' : unit === 'yd' ? Math.round(m / 0.9144) : Math.round(m);
+const uTxt = () => unit === 'yd' ? 'yd' : 'm';
+function msg(t, info) { const e = $('msg'); e.textContent = t || ''; e.className = info ? 'info' : ''; e.style.display = t ? 'block' : 'none'; }
+
+// ---------- 지도 ----------
+const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([36.5, 127.8], 7);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자' }).addTo(map);
+const layer = L.layerGroup().addTo(map), tapLayer = L.layerGroup().addTo(map);
+let meMk = null, accC = null;
+
+function drawCourse() {
+  layer.clearLayers();
+  for (const h of course.holes) L.polyline(h.line, { color: '#fff', weight: 2, dashArray: '6 6', opacity: .8 }).addTo(layer);
+  for (const g of course.greens) {
+    const isSel = sel && sel.green === g;
+    if (g.poly) L.polygon(g.poly, { color: isSel ? '#ffd23f' : '#14532d', weight: isSel ? 3 : 1.5, fillColor: '#4ade80', fillOpacity: .45 }).addTo(layer);
+    if (g.custom || isSel) L.marker(g.center, { icon: L.divIcon({ className: '', html: `<span class="pinI">${g.name}</span>` }), interactive: false }).addTo(layer);
+  }
+}
+
+// OpenStreetMap에서 주변 골프장 데이터 가져오기 (Overpass API)
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+async function loadCourse(lat, lng) {
+  const key = `rf.osm.${lat.toFixed(2)},${lng.toFixed(2)}`;
+  let data = store.get(key, null);
+  if (!data || Date.now() - data.t > 7 * 864e5) {
+    msg('주변 골프장 지도 불러오는 중...', true);
+    const q = `[out:json][timeout:25];(way["golf"~"^(green|hole)$"](around:2500,${lat},${lng});relation["golf"="green"](around:2500,${lat},${lng}););out geom;`;
+    let json = null;
+    for (const url of OVERPASS) {
+      try { const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        if (r.ok) { json = await r.json(); break; } } catch {}
+    }
+    if (!json) { msg('골프장 지도를 못 불러왔어요. 인터넷 연결을 확인하거나, "그린 직접 지정"을 써 주세요.'); return parseCourse({ elements: [] }); }
+    data = { t: Date.now(), json }; store.set(key, data);
+  }
+  parseCourse(data.json);
+}
+function parseCourse(json) {
+  const greens = [], holes = [];
+  for (const e of json.elements || []) {
+    const tag = e.tags || {};
+    let pts = e.geometry ? e.geometry.map(g => [g.lat, g.lon]) : null;
+    if (!pts && e.members) { const o = e.members.find(m => m.role === 'outer' && m.geometry); pts = o ? o.geometry.map(g => [g.lat, g.lon]) : null; }
+    if (!pts || pts.length < 2) continue;
+    if (tag.golf === 'green' && pts.length >= 3) greens.push({ poly: pts, center: centroid(pts), name: '그린' });
+    if (tag.golf === 'hole') holes.push({ ref: tag.ref || tag.name || '', par: tag.par || '', line: pts });
+  }
+  // 홀 선의 끝(그린 쪽)과 가장 가까운 그린을 그 홀의 그린으로
+  for (const h of holes) {
+    const end = h.line[h.line.length - 1]; let best = null, bd = 1e9;
+    for (const g of greens) { const d = dist(end, g.center); if (d < bd) { bd = d; best = g; } }
+    if (best && bd < 80) { h.green = best; best.name = `${h.ref}번`; }
+    else h.green = { center: end, name: `${h.ref}번`, poly: null };
+  }
+  holes.sort((a, b) => (parseInt(a.ref) || 99) - (parseInt(b.ref) || 99));
+  const custom = store.get('rf.custom', []).map((c, i) => ({ center: c, name: `지정 ${i + 1}`, custom: true, poly: null }));
+  course = { greens: greens.concat(custom), holes };
+  $('courseT').textContent = holes.length ? `홀 ${holes.length}개` : greens.length ? `그린 ${greens.length}개` : '';
+  if (!greens.length && !holes.length && !custom.length) msg('이 근처는 지도에 그린 정보가 없어요. 지도에서 그린 위치를 꾹 누르거나 "그린 직접 지정"을 눌러 주세요.', true);
+  else msg('');
+  pickAuto(); drawCourse(); update();
+}
+
+// 내가 지금 치는 홀 추정: 티→그린 선에서 가장 가까운 홀
+function pickAuto() {
+  if (!autoSel || !me) return;
+  let best = null, bd = 1e9;
+  for (const h of course.holes) {
+    let d = 1e9; for (let i = 0; i + 1 < h.line.length; i++) d = Math.min(d, distToSeg(me, h.line[i], h.line[i + 1]));
+    if (d < bd) { bd = d; best = { hole: h, green: h.green }; }
+  }
+  if (!best || bd > 120) {
+    let bg = null, gd = 1e9; for (const g of course.greens) { const d = dist(me, g.center); if (d < gd) { gd = d; bg = g; } }
+    best = bg ? { hole: null, green: bg } : null;
+  }
+  sel = best;
+}
+
+function update() {
+  $('bUnit').textContent = uTxt();
+  if (!sel || !me) { for (const id of ['dF', 'dC', 'dB']) $(id).textContent = '--'; $('holeBtn').textContent = sel ? `${sel.green.name} ▾` : '홀 선택 ▾'; return; }
+  const g = sel.green, c = dist(me, g.center), fb = g.poly ? frontBack(me, g.poly) : null;
+  $('dC').innerHTML = `${fmt(c)}<i>${uTxt()}</i>`;
+  $('dF').innerHTML = fb ? `${fmt(fb[0])}` : '--';
+  $('dB').innerHTML = fb ? `${fmt(fb[1])}` : '--';
+  const par = sel.hole && sel.hole.par ? ` · 파${sel.hole.par}` : '';
+  $('holeBtn').textContent = `${sel.hole ? sel.hole.ref + '번 홀' : g.name}${par} ▾`;
+  $('cLbl').textContent = g.poly ? '그린 가운데' : '지정한 곳';
+  updateTap();
+}
+
+function updateTap() {
+  tapLayer.clearLayers();
+  if (!tap) { $('tapInfo').style.display = 'none'; return; }
+  L.marker(tap, { icon: L.divIcon({ className: '', html: '<div class="tapI"></div>', iconSize: [16, 16] }) }).addTo(tapLayer);
+  const parts = [];
+  if (me) { const d = dist(me, tap); L.polyline([me, tap], { color: '#f43f5e', weight: 3, dashArray: '8 6' }).addTo(tapLayer);
+    L.marker([(me[0] + tap[0]) / 2, (me[1] + tap[1]) / 2], { icon: L.divIcon({ className: '', html: `<span class="lbl">${fmt(d)}${uTxt()}</span>` }), interactive: false }).addTo(tapLayer);
+    parts.push(`나 → 찍은 곳 <b>${fmt(d)}${uTxt()}</b>`); }
+  if (sel) { const g = sel.green.center, d2 = dist(tap, g); L.polyline([tap, g], { color: '#ffd23f', weight: 3, dashArray: '8 6' }).addTo(tapLayer);
+    L.marker([(tap[0] + g[0]) / 2, (tap[1] + g[1]) / 2], { icon: L.divIcon({ className: '', html: `<span class="lbl">${fmt(d2)}${uTxt()}</span>` }), interactive: false }).addTo(tapLayer);
+    parts.push(`찍은 곳 → 그린 <b>${fmt(d2)}${uTxt()}</b>`); }
+  $('tapInfo').innerHTML = parts.join(' · ') + ' <button id="tapClr" style="min-height:32px;margin-left:6px;padding:0 10px">지우기</button>';
+  $('tapInfo').style.display = 'block';
+  $('tapClr').onclick = () => { tap = null; updateTap(); };
+}
+
+// ---------- 위치 ----------
+let first = true, pickMode = false;
+function onPos(p) {
+  me = [p.coords.latitude, p.coords.longitude]; acc = p.coords.accuracy;
+  $('gpsT').textContent = `GPS 오차 약 ±${Math.round(acc)}m`;
+  if (!meMk) { meMk = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
+    accC = L.circle(me, { radius: acc, color: '#2563eb', weight: 1, fillOpacity: .08, interactive: false }).addTo(map); }
+  else { meMk.setLatLng(me); accC.setLatLng(me).setRadius(acc); }
+  if (first) { first = false; map.setView(me, 17); }
+  if (!loadedAt || dist(loadedAt, me) > 1200) { loadedAt = me; loadCourse(me[0], me[1]); }
+  else { pickAuto(); drawCourse(); update(); }
+}
+function onPosErr(e) {
+  $('gpsT').textContent = '위치를 못 찾았어요';
+  msg(e && e.code === 1 ? '위치 권한이 꺼져 있어요. 아이폰은 설정 → 개인정보 보호 → 위치 서비스 → Safari(또는 Chrome)에서 "앱을 사용하는 동안"으로 바꿔 주세요.'
+    : '위치를 찾지 못했어요. 하늘이 보이는 곳에서 다시 시도해 주세요.');
+}
+if (navigator.geolocation) navigator.geolocation.watchPosition(onPos, onPosErr, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+else onPosErr();
+
+// 지도 찍기: 레이업 지점 거리 / 그린 지정 모드
+function addCustom(ll) {
+  const list = store.get('rf.custom', []); list.push(ll); store.set('rf.custom', list);
+  const g = { center: ll, name: `지정 ${list.length}`, custom: true, poly: null };
+  course.greens.push(g); sel = { hole: null, green: g }; autoSel = false;
+  pickMode = false; $('bGreen').classList.remove('on'); msg('');
+  drawCourse(); update();
+}
+map.on('click', e => { const ll = [e.latlng.lat, e.latlng.lng]; if (pickMode) return addCustom(ll); tap = ll; updateTap(); });
+map.on('contextmenu', e => addCustom([e.latlng.lat, e.latlng.lng]));
+
+$('bMe').onclick = () => { if (me) map.setView(me, Math.max(map.getZoom(), 17)); autoSel = true; pickAuto(); drawCourse(); update(); };
+$('bGreen').onclick = () => { pickMode = !pickMode; $('bGreen').classList.toggle('on', pickMode); msg(pickMode ? '지도에서 그린 가운데를 찍어 주세요. (지정한 그린은 이 폰에 저장돼요)' : '', true); };
+$('bUnit').onclick = () => { unit = unit === 'm' ? 'yd' : 'm'; store.set('rf.unit', unit); update(); };
+$('back').onclick = () => { location.href = './'; };
+
+// 홀 선택
+$('holeBtn').onclick = () => {
+  const list = course.holes.length ? course.holes.map((h, i) => ({ label: h.ref || String(i + 1), pick: { hole: h, green: h.green } }))
+    : course.greens.map(g => ({ label: g.name, pick: { hole: null, green: g } }));
+  $('holeList').innerHTML = '';
+  for (const it of list) { const b = document.createElement('button'); b.textContent = it.label;
+    if (sel && sel.green === it.pick.green) b.classList.add('on');
+    b.onclick = () => { sel = it.pick; autoSel = false; $('holeSheet').classList.remove('open'); drawCourse(); update();
+      map.fitBounds(L.latLngBounds([me || sel.green.center, sel.green.center]).pad(.25)); };
+    $('holeList').appendChild(b); }
+  $('holeNote').textContent = list.length ? '' : '이 근처에서 홀 정보를 못 찾았어요. "그린 직접 지정"으로 그린을 찍어 주세요.';
+  $('holeSheet').classList.add('open');
+};
+$('holeAuto').onclick = () => { autoSel = true; pickAuto(); $('holeSheet').classList.remove('open'); drawCourse(); update(); };
+$('holeClose').onclick = () => $('holeSheet').classList.remove('open');
+
+// ---------- 카메라 깃대 모드 ----------
+let stream = null, zoom = 1, hwZoom = false, frozen = false;
+const DEF_K = 0.80;   // 초점거리 ÷ 화면 긴 변 (보통 폰 메인 카메라 화각 약 64°)
+let calK = store.get('rf.calK', DEF_K), flagH = +store.get('rf.flagH', 2.13);
+$('flagH').value = String(flagH);
+
+async function camOn() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    $('camV').srcObject = stream; await $('camV').play().catch(() => {});
+    const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+    hwZoom = !!(cap && cap.zoom && cap.zoom.max >= 2);
+    msg('');
+  } catch (e) {
+    msg(e && e.name === 'NotAllowedError' ? '카메라 권한이 막혀 있어요. 설정에서 Safari(또는 Chrome)의 카메라를 "허용"으로 바꿔 주세요.' : '카메라를 켜지 못했어요.');
+  }
+}
+function camOff() { if (stream) for (const t of stream.getTracks()) t.stop(); stream = null; setFreeze(false); }
+
+// 화면 위치(px) → 영상 픽셀 (object-fit: cover + 디지털 줌 반영)
+function geom() {
+  const v = $('camV'), W = innerWidth, H = innerHeight, vw = v.videoWidth || W, vh = v.videoHeight || H;
+  const s = Math.max(W / vw, H / vh) * (hwZoom ? 1 : zoom);
+  return { s, vw, vh, oy: (H - vh * s) / 2 };
+}
+function camCalc() {
+  const t = $('mkTop').getBoundingClientRect(), b = $('mkBot').getBoundingClientRect();
+  const yT = t.top + t.height / 2, yB = b.top + b.height / 2;
+  const G = geom(), hPx = Math.abs(yB - yT) / G.s;
+  $('camGuide').style.top = Math.min(yT, yB) + 'px'; $('camGuide').style.height = Math.abs(yB - yT) + 'px';
+  if (!$('camV').videoWidth || hPx < 2) { $('camD').textContent = '--'; return null; }
+  const f = calK * Math.max(G.vw, G.vh) * (hwZoom ? zoom : 1);   // 초점거리(영상 픽셀)
+  const d = flagH * f / hPx;
+  $('camD').innerHTML = `${fmt(d)}<span style="font-size:.4em">${uTxt()}</span>`;
+  $('camSub').textContent = `깃대 ${Math.round(hPx)}픽셀 · 깃대 높이 ${flagH}m 기준${calK !== DEF_K ? ' · 보정됨' : ''}${hPx < 25 ? ' · 너무 작아요, 줌을 올리세요' : ''}`;
+  return { d, hPx };
+}
+function setZoom(z) {
+  zoom = z;
+  for (const b of $('zoomSeg').querySelectorAll('button')) b.classList.toggle('on', +b.dataset.z === z);
+  if (hwZoom && stream) { const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities();
+    tr.applyConstraints({ advanced: [{ zoom: Math.min(cap.zoom.max, Math.max(cap.zoom.min, z)) }] }).catch(() => { hwZoom = false; setZoom(z); });
+    $('camV').style.transform = $('camFreeze').style.transform = ''; }
+  else $('camV').style.transform = $('camFreeze').style.transform = `scale(${z})`;
+  setTimeout(camCalc, 300);
+}
+function setFreeze(on) {
+  frozen = on; const v = $('camV'), c = $('camFreeze');
+  if (on && v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); c.style.display = 'block'; }
+  else c.style.display = 'none';
+  $('bFreeze').classList.toggle('on', on); $('bFreeze').textContent = on ? '다시 보기' : '화면 멈춤';
+}
+// 노란 선 끌기
+for (const id of ['mkTop', 'mkBot']) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.dataset.drag = 1; e.preventDefault(); });
+  el.addEventListener('pointermove', e => { if (!el.dataset.drag) return; const y = Math.max(60, Math.min(innerHeight - 40, e.clientY)); el.style.top = y + 'px'; camCalc(); });
+  const up = () => { delete el.dataset.drag; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+$('camV').addEventListener('loadedmetadata', camCalc);
+addEventListener('resize', camCalc);
+$('zoomSeg').onclick = e => { const z = +e.target.dataset.z; if (z) setZoom(z); };
+$('bFreeze').onclick = () => setFreeze(!frozen);
+$('bCal').onclick = () => { if (sel && me && !$('calDist').value) $('calDist').value = Math.round(dist(me, sel.green.center)); $('calSheet').classList.add('open'); };
+$('calClose').onclick = () => $('calSheet').classList.remove('open');
+$('flagH').onchange = () => { flagH = +$('flagH').value; store.set('rf.flagH', flagH); camCalc(); };
+$('calSave').onclick = () => {
+  const real = +$('calDist').value, r = camCalc();
+  if (!r || !(real > 3)) { $('calDist').focus(); return; }
+  const G = geom(); calK = real * r.hPx / flagH / (Math.max(G.vw, G.vh) * (hwZoom ? zoom : 1));
+  store.set('rf.calK', calK); $('calSheet').classList.remove('open'); camCalc();
+};
+$('calReset').onclick = () => { calK = DEF_K; store.set('rf.calK', calK); camCalc(); $('calSheet').classList.remove('open'); };
+
+// 모드 전환
+function setMode(cam) {
+  $('mMap').classList.toggle('on', !cam); $('mCam').classList.toggle('on', cam);
+  $('camWrap').classList.toggle('open', cam); $('mapPanel').style.display = cam ? 'none' : ''; $('camPanel').style.display = cam ? '' : 'none';
+  $('holeBtn').style.visibility = cam ? 'hidden' : '';
+  if (cam) { camOn().then(() => setZoom(zoom)); } else { camOff(); map.invalidateSize(); }
+}
+$('mMap').onclick = () => setMode(false);
+$('mCam').onclick = () => setMode(true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) camOff(); else if ($('camWrap').classList.contains('open')) camOn(); });
+update();
+}
+</script>
+</body>
+</html>
