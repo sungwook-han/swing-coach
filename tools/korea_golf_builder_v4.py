@@ -81,10 +81,13 @@ def norm(s):
 
 def name_parts(n):
     """'베어즈베스트청라GC Bears Best Cheongna GC' 처럼 한글·영어가 붙은 이름은 나눠서도 비교"""
-    out = {str(n or "")}
-    m = re.match(r"^(.*[가-힣][^A-Za-z]*?)\s+([A-Za-z][A-Za-z0-9 '&.\-]+)$", str(n or ""))
-    if m:
-        out |= {m.group(1), m.group(2)}
+    n = str(n or ""); out = {n}
+    toks = n.split()
+    for i in range(1, len(toks)):
+        head, tail = " ".join(toks[:i]), " ".join(toks[i:])
+        if re.search(r"[가-힣]", head) and not re.search(r"[가-힣]", tail) and re.match(r"[A-Za-z]", tail):
+            out |= {head, tail}
+            break
     return out
 
 
@@ -371,6 +374,49 @@ def geocode_all(rows, cache_path):
     print(f"   주소로 위치 찾음: 정확한 주소 {found['주소']}곳, 읍면동 {found['읍면동']}곳, 시군구 {found['시군구']}곳 (새로 물어본 횟수 {asked})")
 
 
+# ---------------- 국토부 골프장현황도 (정확한 좌표) ----------------
+def apply_molit(rows, path):
+    """국토교통부 골프장현황도(브이월드 LT_P_SGISGOLF) 점 좌표를 공식 목록에 이름+위치로 붙임.
+    주소로 찾은 대략 위치가 있으면 그 근처(정확도+5km)에서만, 없으면 이름이 거의 같고 후보가 한 곳일 때만."""
+    pts = []
+    with open(path, encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            try:
+                pts.append((r["golf_name"], [float(r["경도"]), float(r["위도"])]))
+            except (KeyError, ValueError):
+                pass
+    # 서로 가장 비슷한 짝일 때만 (예: '골프존카운티 안성W'가 '안성H' 점을 가져가지 않게)
+    pbest = {}
+    for pn, _ in pts:
+        if pn not in pbest:
+            pbest[pn] = max((name_score(c["official_name"], pn) for c in rows), default=0.0)
+    n_new = n_fix = 0
+    for c in rows:
+        if c.get("geo_level") == "공식 좌표":
+            continue
+        nm = c["official_name"]; here = c["lonlat"]
+        cand = []
+        for pn, ll in pts:
+            sc = name_score(nm, pn)
+            if sc < 0.8 or sc < pbest[pn] - 0.02:
+                continue
+            d = haversine(here, ll) if here else None
+            if d is not None and d > c.get("radius", NEAR_M) + 5000:   # 주소로 찾은 위치의 정확도 + 5km 안
+                continue
+            cand.append((sc - (d or 0) / 100000, sc, d, pn, ll))
+        if not cand:
+            continue
+        cand.sort(key=lambda x: -x[0])
+        best = cand[0]
+        if not here:
+            far = [x for x in cand if x[1] >= best[1] - 0.05 and haversine(x[4], best[4]) > 3000]
+            if best[1] < 0.9 or far:
+                continue      # 이름만으론 어느 곳인지 확실하지 않음
+        n_new += 0 if here else 1; n_fix += 1 if here else 0
+        c["lonlat"], c["geo_level"], c["radius"], c["molit_name"] = best[4], "국토부", 5000, best[3]
+    print(f"   국토부 골프장현황도 좌표 적용: {n_fix + n_new}곳 (주소 위치를 정확한 좌표로 바꿈 {n_fix}, 새로 위치 생김 {n_new}) / 국토부 점 {len(pts)}개")
+
+
 # ---------------- 메인 ----------------
 def main():
     ap = argparse.ArgumentParser(description="대한민국 골프장 무료 데이터 구축기 v4 (OpenStreetMap)")
@@ -379,6 +425,7 @@ def main():
     ap.add_argument("--raw-json", help="이미 받은 osm_raw.json 재사용(다시 다운로드 안 함)")
     ap.add_argument("--include-closed", action="store_true", help="폐업·취소된 골프장도 목록에 포함")
     ap.add_argument("--xy-crs", help="CSV의 좌표정보 X·Y 좌표계 EPSG 번호 (예: 5174). pyproj 필요")
+    ap.add_argument("--molit-csv", help="국토부 골프장현황도 CSV(golf_name,경도,위도) — 공식 목록에 정확한 좌표 붙이기")
     ap.add_argument("--geocode", action="store_true", help="좌표 없는 골프장은 주소로 대략 위치 찾기 (OpenStreetMap Nominatim, 1초에 1번)")
     ap.add_argument("--geocode-cache", default="geocode_cache.json", help="주소→위치 결과 저장 파일 (다음 실행 때 다시 안 물어봄)")
     args = ap.parse_args()
@@ -492,6 +539,8 @@ def main():
     if args.geocode and args.courses_csv:
         print("   주소로 위치 찾는 중 (처음엔 몇 분 걸려요)...")
         geocode_all(official, args.geocode_cache)
+    if args.molit_csv and Path(args.molit_csv).exists():
+        apply_molit(official, args.molit_csv)
     with_xy = sum(1 for c in official if c["lonlat"])
     print(f"   공식 목록 {len(official)}곳 중 좌표 있음 {with_xy}곳")
 
@@ -501,21 +550,23 @@ def main():
     for c in official:
         nm = c["official_name"]; p = c["lonlat"]
         best, score, dist, how, check = None, 0.0, None, "", ""
-        R = c.get("radius", NEAR_M); exact = c.get("geo_level") in ("공식 좌표", "주소")
+        R = c.get("radius", NEAR_M); exact = c.get("geo_level") in ("공식 좌표", "주소", "국토부")
         if p:
             # 위치 + 이름: 경계 안이면 큰 가산점, 가까울수록 거리 가산점 (반경은 위치 정확도에 따라 3~30km)
             cand = []
             for b in near_courses(p, R):
                 d = haversine(p, b["center"]) if b["center"] else 1e9
-                ins = exact and inside_course(p, b)
+                s = max((name_score(nm, n) for n in bnames[b["id"]]), default=0.0)
+                # 국토부 점은 골프장 안 어딘가(클럽하우스 등)라서, 경계 안이라도 이름이 조금은 닮아야 인정
+                ins = exact and inside_course(p, b) and (c.get("geo_level") != "국토부" or s >= 0.5)
                 if not ins and d > R:
                     continue
-                s = max((name_score(nm, n) for n in bnames[b["id"]]), default=0.0)
                 total = s + (0.6 if ins else 0.0) + max(0.0, 0.3 * (1 - d / R))
                 cand.append((total, s, d, ins, b))
+            cand = [x for x in cand if x[3] or x[1] >= NAME_WITH_LOC_MIN]   # 이름이 맞거나 경계 안인 것만
             if cand:
                 total, s, d, ins, b = max(cand, key=lambda x: x[0])
-                if ins or s >= NAME_WITH_LOC_MIN:
+                if True:
                     best, score, dist = b, s, d
                     lv = c.get("geo_level") or "위치"
                     how = "위치(경계 안)+이름" if ins and s >= NAME_WITH_LOC_MIN else ("위치(경계 안)" if ins else f"이름+위치({lv}, {round(R / 1000)}km 이내)")
@@ -529,7 +580,7 @@ def main():
                     best, score = b, s
             if best is not None and score >= NAME_ONLY_MIN:
                 dist = haversine(p, best["center"]) if p and best["center"] else None
-                if p and dist and dist > R * 1.5:
+                if p and dist and dist > (15000 if score >= 0.9 else R * 1.5):
                     best = None   # 이름은 비슷해도 위치가 다른 곳(체인 골프장 다른 지점 등) → 매칭 안 함
                 else:
                     how = "이름만"
@@ -539,7 +590,7 @@ def main():
         cnt = counts.get(best["id"], {}) if best else {}
         report.append({
             "골프장명": nm, "주소": c.get("address", ""), "영업상태": c.get("status", ""), "공식홀수": c.get("holes", ""),
-            "공식좌표": f'{c["lonlat"][1]:.6f},{c["lonlat"][0]:.6f}' if c["lonlat"] else "", "위치출처": c.get("geo_level", ""),
+            "공식좌표": f'{c["lonlat"][1]:.6f},{c["lonlat"][0]:.6f}' if c["lonlat"] else "", "위치출처": c.get("geo_level", ""), "국토부이름": c.get("molit_name", ""),
             "OSM골프장매칭": best["name"] if best else "", "OSM_ID": best["id"] if best else "",
             "매칭방법": how, "이름매칭점수": round(score, 3) if best else "",
             "거리_m": round(dist) if best and dist is not None else "",

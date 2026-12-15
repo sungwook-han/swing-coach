@@ -31,9 +31,10 @@ jobs:
           python-version: "3.12"
       - name: 골프장 데이터 만들기
         run: |
-          CSV=$(ls tools/courses/*.csv 2>/dev/null | head -1 || true)
+          CSV=$(ls tools/courses/문화체육관광부_*.csv 2>/dev/null | tail -1 || true)
+          MOLIT=tools/courses/국토부_골프장현황도.csv
           if [ -n "$CSV" ]; then
-            python tools/korea_golf_builder_v4.py --courses-csv "$CSV" --out build --geocode --geocode-cache data/geocode_cache.json
+            python tools/korea_golf_builder_v4.py --courses-csv "$CSV" --molit-csv "$MOLIT" --out build --geocode --geocode-cache data/geocode_cache.json
           else
             python tools/korea_golf_builder_v4.py --out build
           fi
