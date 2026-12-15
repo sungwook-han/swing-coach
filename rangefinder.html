@@ -76,6 +76,14 @@ input[type=number],select{font:inherit;font-size:16px;width:100%;min-height:44px
 .camRead{text-align:center}
 .camRead b{font:400 clamp(56px,18vw,84px)/1 "Black Han Sans",sans-serif;color:var(--flag)}
 .camRead small{display:block;color:#cfe3d5;font-size:13px}
+.pinI.my{background:#fff;border:2px solid var(--flag)}
+.pinI.my.sel{background:var(--flag);border-color:#fff}
+.holes button.has{border-color:var(--flag);box-shadow:inset 0 -3px 0 var(--flag)}
+.big{display:flex;flex-direction:column;gap:8px}
+.big button{min-height:56px;font-size:17px;text-align:left;padding:8px 14px}
+.big button small{display:block;font-size:13px;color:#cfe3d5;font-weight:400}
+.big button.on small{color:#10231a}
+#bSat[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -94,6 +102,7 @@ input[type=number],select{font:inherit;font-size:16px;width:100%;min-height:44px
     <button id="back" aria-label="스윙 분석으로 돌아가기">←</button>
     <button id="holeBtn">홀 선택 ▾</button>
     <span class="sp"></span>
+    <button id="bSat" hidden aria-pressed="false">위성</button>
     <div class="seg" role="tablist"><button id="mMap" class="on" role="tab">지도</button><button id="mCam" role="tab">카메라</button></div>
   </div>
   <div id="msg" role="status"></div>
@@ -107,7 +116,7 @@ input[type=number],select{font:inherit;font-size:16px;width:100%;min-height:44px
       </div>
       <div class="meta"><span id="gpsT">위치 찾는 중...</span><span id="courseT"></span></div>
       <div class="tapInfo" id="tapInfo"></div>
-      <div class="row"><button id="bMe">내 위치</button><button id="bGreen">그린 직접 지정</button><button id="bUnit">m</button></div>
+      <div class="row"><button id="bMe">내 위치</button><button id="bGreen">그린 찍기</button><button id="bUnit">m</button></div>
     </div>
   </div>
 
@@ -126,6 +135,37 @@ input[type=number],select{font:inherit;font-size:16px;width:100%;min-height:44px
     <div class="holes" id="holeList"></div>
     <p id="holeNote"></p>
     <div class="row"><button id="holeAuto">가장 가까운 홀 자동</button><button id="holeClose">닫기</button></div>
+    <p style="margin-top:16px">내가 찍은 그린은 이 폰에만 저장돼요. 같은 골프장에 가는 친구에게 파일로 보내 줄 수 있어요.</p>
+    <div class="row"><button id="myExport">내 그린 보내기</button><button id="myImport">받은 파일 넣기</button></div>
+    <input type="file" id="myFile" accept=".json,application/json" hidden>
+  </div></div>
+
+  <div class="sheet" id="addSheet"><div class="in">
+    <h2>그린 찍기</h2>
+    <div class="big">
+      <button id="addMap">지도에서 찍기<small>위성 사진을 보고 그린 가운데를 손가락으로 찍어요</small></button>
+      <button id="addHere">지금 내 자리가 그린이에요<small>그린 가운데에 서서 누르세요 · GPS로 저장</small></button>
+      <button id="addClose">취소</button>
+    </div>
+  </div></div>
+
+  <div class="sheet" id="pickSheet"><div class="in">
+    <h2 id="pickT">몇 번 홀 그린이에요?</h2>
+    <div class="holes" id="pickList"></div>
+    <p id="pickNote">노란 줄이 있는 번호는 이미 찍어 둔 홀이에요. 고르면 새 위치로 바뀌어요.</p>
+    <div class="row"><button id="pickNone">번호 없이 저장</button><button id="pickClose">취소</button></div>
+  </div></div>
+
+  <div class="sheet" id="editSheet"><div class="in">
+    <h2 id="editT">내 그린</h2>
+    <p id="editNote"></p>
+    <div class="big">
+      <button id="editMove">위치 다시 찍기<small>지도에서 새 위치를 찍어요</small></button>
+      <button id="editHere">지금 내 자리로 바꾸기<small>그린 가운데에 서서 누르세요</small></button>
+      <button id="editNum">홀 번호 바꾸기</button>
+      <button id="editDel">지우기</button>
+      <button id="editClose">닫기</button>
+    </div>
   </div></div>
 
   <div class="sheet" id="calSheet"><div class="in">
@@ -140,6 +180,7 @@ input[type=number],select{font:inherit;font-size:16px;width:100%;min-height:44px
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
+<script src="data/vworld_key.js" onerror="void 0"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -189,18 +230,38 @@ function msg(t, info) { const e = $('msg'); e.textContent = t || ''; e.className
 
 // ---------- 지도 ----------
 const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([36.5, 127.8], 7);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
+const osmL = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자' }).addTo(map);
+// 위성 사진: 국토교통부 브이월드 (공간정보 오픈플랫폼, 무료) — 키는 이 사이트 주소에서만 동작
+let satL = null;
+const VKEY = (window.VWORLD_KEY || '').trim();
+if (VKEY) {
+  satL = L.layerGroup([
+    L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VKEY}/Satellite/{z}/{y}/{x}.jpeg`, { minZoom: 6, maxZoom: 20, maxNativeZoom: 19 }),
+    L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${VKEY}/Hybrid/{z}/{y}/{x}.png`, { minZoom: 6, maxZoom: 20, maxNativeZoom: 19,
+      attribution: '위성 &copy; <a href="https://www.vworld.kr">국토교통부 브이월드</a>' })]);
+  $('bSat').hidden = false;
+}
+function setSat(on) {
+  if (!satL) return;
+  if (on) { map.removeLayer(osmL); satL.addTo(map); } else { map.removeLayer(satL); osmL.addTo(map); }
+  $('bSat').classList.toggle('on', on); $('bSat').setAttribute('aria-pressed', on);
+  store.set('rf.sat', on);
+}
+$('bSat').onclick = () => setSat(!$('bSat').classList.contains('on'));
+if (store.get('rf.sat', false)) setSat(true);
 const layer = L.layerGroup().addTo(map), tapLayer = L.layerGroup().addTo(map);
 let meMk = null, accC = null;
 
 function drawCourse() {
   layer.clearLayers();
-  for (const h of course.holes) L.polyline(h.line, { color: '#fff', weight: 2, dashArray: '6 6', opacity: .8 }).addTo(layer);
+  for (const h of course.holes) if (h.line) L.polyline(h.line, { color: '#fff', weight: 2, dashArray: '6 6', opacity: .8 }).addTo(layer);
   for (const g of course.greens) {
     const isSel = sel && sel.green === g;
     if (g.poly) L.polygon(g.poly, { color: isSel ? '#ffd23f' : '#14532d', weight: isSel ? 3 : 1.5, fillColor: '#4ade80', fillOpacity: .45 }).addTo(layer);
-    if (g.custom || isSel) L.marker(g.center, { icon: L.divIcon({ className: '', html: `<span class="pinI">${g.name}</span>` }), interactive: false }).addTo(layer);
+    if (g.custom) L.marker(g.center, { icon: L.divIcon({ className: '', html: `<span class="pinI my${isSel ? ' sel' : ''}">${g.name}</span>`, iconSize: [0, 0] }),
+      keyboard: true, title: `${g.name} (내가 찍은 그린) — 눌러서 고치기` }).on('click', () => openEdit(g.my)).addTo(layer);
+    else if (isSel) L.marker(g.center, { icon: L.divIcon({ className: '', html: `<span class="pinI">${g.name}</span>` }), interactive: false }).addTo(layer);
   }
 }
 
@@ -241,12 +302,14 @@ async function loadCourse(lat, lng) {
       try { const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
         if (r.ok) { json = await r.json(); break; } } catch {}
     }
-    if (!json) { msg('골프장 지도를 못 불러왔어요. 인터넷 연결을 확인하거나, "그린 직접 지정"을 써 주세요.'); return parseCourse({ elements: [] }); }
+    if (!json) { msg('골프장 지도를 못 불러왔어요. 인터넷 연결을 확인하거나, "그린 찍기"로 그린을 찍어 주세요.'); return parseCourse({ elements: [] }); }
     data = { t: Date.now(), json }; store.set(key, data);
   }
   parseCourse(data.json);
 }
+let lastJson = { elements: [] };
 function parseCourse(json) {
+  lastJson = json || { elements: [] };
   const greens = [], holes = [];
   for (const e of json.elements || []) {
     const tag = e.tags || {};
@@ -263,11 +326,23 @@ function parseCourse(json) {
     if (best && bd < 80) { h.green = best; best.name = `${h.ref}번`; }
     else h.green = { center: end, name: `${h.ref}번`, poly: null };
   }
+  // 내가 찍은 그린 (이 근처 3km 것만). 홀 번호가 같으면 지도 데이터보다 내 것을 우선
+  const here = loadedAt || me;
+  const custom = myLoad().filter(m => !here || dist(here, m.ll) < 3000)
+    .map(m => ({ center: m.ll, name: m.hole ? `${m.hole}번` : '내 그린', custom: true, poly: null, my: m }));
+  for (const g of custom) {
+    if (!g.my.hole) continue;
+    const h = holes.find(h => parseInt(h.ref) === g.my.hole);
+    if (h) h.green = g; else holes.push({ ref: String(g.my.hole), par: '', line: null, green: g, mine: true });
+  }
   holes.sort((a, b) => (parseInt(a.ref) || 99) - (parseInt(b.ref) || 99));
-  const custom = store.get('rf.custom', []).map((c, i) => ({ center: c, name: `지정 ${i + 1}`, custom: true, poly: null }));
   course = { greens: greens.concat(custom), holes };
+  if (sel && sel.green.custom) {   // 다시 읽어도 고르던 그린 유지
+    const id = sel.green.my.id, g = custom.find(c => c.my.id === id);
+    sel = g ? { hole: holes.find(h => h.green === g) || null, green: g } : null;
+  }
   $('courseT').textContent = (srcNote ? srcNote + ' · ' : '') + (holes.length ? `홀 ${holes.length}개` : greens.length ? `그린 ${greens.length}개` : '');
-  if (!greens.length && !holes.length && !custom.length) msg('이 근처는 지도에 그린 정보가 없어요. 지도에서 그린 위치를 꾹 누르거나 "그린 직접 지정"을 눌러 주세요.', true);
+  if (!greens.length && !holes.length && !custom.length) msg('이 골프장은 아직 그린 정보가 없어요. 아래 "그린 찍기"로 홀마다 그린을 한 번씩 찍어 두면 다음부터 바로 거리가 나와요.', true);
   else msg('');
   pickAuto(); drawCourse(); update();
 }
@@ -277,15 +352,144 @@ function pickAuto() {
   if (!autoSel || !me) return;
   let best = null, bd = 1e9;
   for (const h of course.holes) {
+    if (!h.line) continue;
     let d = 1e9; for (let i = 0; i + 1 < h.line.length; i++) d = Math.min(d, distToSeg(me, h.line[i], h.line[i + 1]));
     if (d < bd) { bd = d; best = { hole: h, green: h.green }; }
   }
   if (!best || bd > 120) {
+    if (sel && sel.green.custom) return;   // 내가 찍은 그린은 홀 선이 없어서, 고른 것을 유지 (다 치고 나면 다음 홀로 자동)
     let bg = null, gd = 1e9; for (const g of course.greens) { const d = dist(me, g.center); if (d < gd) { gd = d; bg = g; } }
     best = bg ? { hole: null, green: bg } : null;
   }
   sel = best;
 }
+
+// 내가 찍은 그린: 그린 가까이(30m) 갔다가 80m 넘게 멀어지면 다음 번호 홀로
+let reachedSel = false;
+function autoAdvance() {
+  if (!sel || !sel.green.custom || !sel.hole || !me) return;
+  const d = dist(me, sel.green.center);
+  if (d < 30) { reachedSel = true; return; }
+  if (!reachedSel || d < 80) return;
+  reachedSel = false;
+  const n = parseInt(sel.hole.ref), nx = course.holes.find(h => parseInt(h.ref) === n + 1) || (n === 9 || n === 18 ? course.holes.find(h => parseInt(h.ref) === 1) : null);
+  if (nx) { sel = { hole: nx, green: nx.green }; msg(`${nx.ref}번 홀로 넘어갔어요`, true); setTimeout(() => msg(''), 2500); }
+}
+
+// ---------- 내 그린 (직접 찍은 그린, 이 폰에만 저장) ----------
+function myLoad() {
+  let l = store.get('rf.my', null);
+  if (!Array.isArray(l)) {   // 예전 버전 '그린 직접 지정' 기록 옮기기
+    l = store.get('rf.custom', []).map((ll, i) => ({ id: Date.now() + i, ll, hole: null, t: Date.now() }));
+    store.set('rf.my', l);
+  }
+  return l.filter(m => m && Array.isArray(m.ll) && m.ll.length === 2 && isFinite(m.ll[0]) && isFinite(m.ll[1]));
+}
+function reloadMine(selId) {
+  parseCourse(lastJson);
+  if (selId != null) { const g = course.greens.find(g => g.custom && g.my.id === selId);
+    if (g) { sel = { hole: course.holes.find(h => h.green === g) || null, green: g }; autoSel = false; reachedSel = false; } }
+  drawCourse(); update();
+}
+function saveMine(ll, hole, id) {
+  const l = myLoad();
+  let it = id != null ? l.find(m => m.id === id) : null;
+  if (hole) {   // 같은 골프장(3km 안)에 같은 번호가 이미 있으면 그걸 새 위치로
+    const dup = l.find(m => m.hole === hole && m !== it && dist(m.ll, ll) < 3000);
+    if (dup && !it) it = dup; else if (dup) l.splice(l.indexOf(dup), 1);
+  }
+  if (it) Object.assign(it, { ll, hole, t: Date.now() });
+  else { it = { id: Date.now(), ll, hole, t: Date.now() }; l.push(it); }
+  store.set('rf.my', l);
+  reloadMine(it.id);
+  msg(`${hole ? hole + '번 홀 ' : ''}그린을 저장했어요`, true); setTimeout(() => msg(''), 2500);
+}
+// 찍는 순서: 위치 정하기 → (번호 없으면) 번호 고르기
+let pending = null;   // { ll, id, keepHole }
+function askHole(ll, id) {
+  pending = { ll, id };
+  const l = myLoad(), taken = new Set(l.filter(m => dist(m.ll, ll) < 3000 && m.id !== id).map(m => m.hole));
+  const list = $('pickList'); list.innerHTML = '';
+  for (let n = 1; n <= 18; n++) { const b = document.createElement('button'); b.textContent = n;
+    if (taken.has(n)) { b.classList.add('has'); b.setAttribute('aria-label', `${n}번 (이미 있음, 새 위치로 바꿈)`); }
+    b.onclick = () => { $('pickSheet').classList.remove('open'); saveMine(pending.ll, n, pending.id); };
+    list.appendChild(b); }
+  // 다음에 찍을 번호 추천: 아직 없는 가장 작은 번호
+  let next = 1; while (taken.has(next) && next < 18) next++;
+  $('pickT').textContent = `몇 번 홀 그린이에요?`;
+  list.children[next - 1].classList.add('on');
+  $('pickSheet').classList.add('open');
+}
+function placeAt(ll) {   // 지도 찍기 / 내 자리 공통
+  const p = pending; pending = null;
+  if (p && p.keepHole) saveMine(ll, p.keepHole, p.id);
+  else askHole(ll, p ? p.id : undefined);
+}
+function useHere(p) {
+  if (!me) { msg('아직 내 위치를 못 찾았어요. 잠시 후 다시 눌러 주세요.'); return; }
+  if (acc > 20) msg(`GPS 오차가 ±${Math.round(acc)}m로 커요. 하늘이 트인 곳에서 잠깐 기다리면 더 정확해져요.`, true);
+  pending = p; placeAt(me.slice());
+}
+function startPick(p) {
+  pending = p; pickMode = true; $('bGreen').classList.add('on');
+  msg(`지도에서 그린 가운데를 찍어 주세요.${satL && !$('bSat').classList.contains('on') ? ' 위 "위성" 버튼을 누르면 그린이 잘 보여요.' : ''}`, true);
+}
+let editing = null;
+function openEdit(m) {
+  editing = m;
+  $('editT').textContent = m.hole ? `${m.hole}번 홀 그린 (내가 찍음)` : '내가 찍은 그린';
+  $('editNote').textContent = me ? `지금 여기서 ${fmt(dist(me, m.ll))}${uTxt()}` : '';
+  $('editDel').textContent = '지우기'; $('editDel').dataset.sure = '';
+  $('editSheet').classList.add('open');
+}
+$('editClose').onclick = () => $('editSheet').classList.remove('open');
+$('editMove').onclick = () => { $('editSheet').classList.remove('open'); startPick({ id: editing.id, keepHole: editing.hole }); };
+$('editHere').onclick = () => { $('editSheet').classList.remove('open'); useHere({ id: editing.id, keepHole: editing.hole }); };
+$('editNum').onclick = () => { $('editSheet').classList.remove('open'); askHole(editing.ll, editing.id); };
+$('editDel').onclick = () => {
+  const b = $('editDel');
+  if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '한 번 더 누르면 지워져요'; return; }
+  store.set('rf.my', myLoad().filter(m => m.id !== editing.id));
+  if (sel && sel.green.custom && sel.green.my.id === editing.id) { sel = null; autoSel = true; }
+  $('editSheet').classList.remove('open'); reloadMine(); pickAuto(); drawCourse(); update();
+};
+$('pickClose').onclick = () => { $('pickSheet').classList.remove('open'); pending = null; };
+$('pickNone').onclick = () => { $('pickSheet').classList.remove('open'); if (pending) saveMine(pending.ll, null, pending.id); };
+$('addClose').onclick = () => $('addSheet').classList.remove('open');
+$('addMap').onclick = () => { $('addSheet').classList.remove('open'); startPick(null); };
+$('addHere').onclick = () => { $('addSheet').classList.remove('open'); useHere(null); };
+
+// 친구와 나누기: 내 그린을 파일로 보내기 / 받은 파일 넣기
+$('myExport').onclick = async () => {
+  const l = myLoad();
+  if (!l.length) { $('holeNote').textContent = '아직 찍어 둔 그린이 없어요.'; return; }
+  const txt = JSON.stringify({ app: 'swing-coach-greens', v: 1, made: new Date().toISOString().slice(0, 10), greens: l.map(m => ({ ll: m.ll.map(x => +x.toFixed(6)), hole: m.hole })) });
+  const name = `내그린_${new Date().toISOString().slice(0, 10)}.json`;
+  try {
+    const f = new File([txt], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: '내 그린 (내 스윙 코치)' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('myImport').onclick = () => $('myFile').click();
+$('myFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || d.app !== 'swing-coach-greens' || !Array.isArray(d.greens)) throw 0;
+    const l = myLoad(); let add = 0, skip = 0;
+    for (const g of d.greens) {
+      const ll = g && g.ll, hole = g && Number.isInteger(g.hole) && g.hole >= 1 && g.hole <= 18 ? g.hole : null;
+      if (!Array.isArray(ll) || ll.length !== 2 || !(Math.abs(ll[0]) <= 90) || !(Math.abs(ll[1]) <= 180)) { skip++; continue; }
+      // 내가 이미 찍은 것(같은 번호 3km 안, 또는 15m 안)은 그대로 둠
+      if (l.some(m => (hole && m.hole === hole && dist(m.ll, ll) < 3000) || dist(m.ll, ll) < 15)) { skip++; continue; }
+      l.push({ id: Date.now() + add, ll: [+ll[0], +ll[1]], hole, t: Date.now() }); add++;
+    }
+    store.set('rf.my', l); reloadMine();
+    $('holeNote').textContent = `${add}개 넣었어요${skip ? ` (이미 있던 ${skip}개는 그대로 둠)` : ''}.`;
+  } catch { $('holeNote').textContent = '내 스윙 코치에서 보낸 그린 파일이 아니에요.'; }
+};
 
 function update() {
   $('bUnit').textContent = uTxt();
@@ -296,7 +500,7 @@ function update() {
   $('dB').innerHTML = fb ? `${fmt(fb[1])}` : '--';
   const par = sel.hole && sel.hole.par ? ` · 파${sel.hole.par}` : '';
   $('holeBtn').textContent = `${sel.hole ? sel.hole.ref + '번 홀' : g.name}${par} ▾`;
-  $('cLbl').textContent = g.poly ? '그린 가운데' : '지정한 곳';
+  $('cLbl').textContent = g.poly ? '그린 가운데' : g.custom ? '그린 (내가 찍음)' : '그린 쪽 홀 끝';
   updateTap();
 }
 
@@ -326,7 +530,7 @@ function onPos(p) {
   else { meMk.setLatLng(me); accC.setLatLng(me).setRadius(acc); }
   if (first) { first = false; map.setView(me, 17); }
   if (!loadedAt || dist(loadedAt, me) > 1200) { loadedAt = me; loadCourse(me[0], me[1]); }
-  else { pickAuto(); drawCourse(); update(); }
+  else { autoAdvance(); pickAuto(); drawCourse(); update(); }
 }
 function onPosErr(e) {
   $('gpsT').textContent = '위치를 못 찾았어요';
@@ -337,18 +541,12 @@ if (navigator.geolocation) navigator.geolocation.watchPosition(onPos, onPosErr, 
 else onPosErr();
 
 // 지도 찍기: 레이업 지점 거리 / 그린 지정 모드
-function addCustom(ll) {
-  const list = store.get('rf.custom', []); list.push(ll); store.set('rf.custom', list);
-  const g = { center: ll, name: `지정 ${list.length}`, custom: true, poly: null };
-  course.greens.push(g); sel = { hole: null, green: g }; autoSel = false;
-  pickMode = false; $('bGreen').classList.remove('on'); msg('');
-  drawCourse(); update();
-}
-map.on('click', e => { const ll = [e.latlng.lat, e.latlng.lng]; if (pickMode) return addCustom(ll); tap = ll; updateTap(); });
-map.on('contextmenu', e => addCustom([e.latlng.lat, e.latlng.lng]));
+function endPick() { pickMode = false; $('bGreen').classList.remove('on'); msg(''); }
+map.on('click', e => { const ll = [e.latlng.lat, e.latlng.lng]; if (pickMode) { endPick(); return placeAt(ll); } tap = ll; updateTap(); });
+map.on('contextmenu', e => { if (!pickMode) pending = null; endPick(); placeAt([e.latlng.lat, e.latlng.lng]); });   // 꾹 누르기로도 바로 찍기
 
 $('bMe').onclick = () => { if (me) map.setView(me, Math.max(map.getZoom(), 17)); autoSel = true; pickAuto(); drawCourse(); update(); };
-$('bGreen').onclick = () => { pickMode = !pickMode; $('bGreen').classList.toggle('on', pickMode); msg(pickMode ? '지도에서 그린 가운데를 찍어 주세요. (지정한 그린은 이 폰에 저장돼요)' : '', true); };
+$('bGreen').onclick = () => { if (pickMode) { endPick(); pending = null; return; } $('addSheet').classList.add('open'); };
 $('bUnit').onclick = () => { unit = unit === 'm' ? 'yd' : 'm'; store.set('rf.unit', unit); update(); };
 $('back').onclick = () => { location.href = './'; };
 
@@ -362,7 +560,7 @@ $('holeBtn').onclick = () => {
     b.onclick = () => { sel = it.pick; autoSel = false; $('holeSheet').classList.remove('open'); drawCourse(); update();
       map.fitBounds(L.latLngBounds([me || sel.green.center, sel.green.center]).pad(.25)); };
     $('holeList').appendChild(b); }
-  $('holeNote').textContent = list.length ? '' : '이 근처에서 홀 정보를 못 찾았어요. "그린 직접 지정"으로 그린을 찍어 주세요.';
+  $('holeNote').textContent = list.length ? '' : '이 근처에서 홀 정보를 못 찾았어요. 아래 "그린 찍기"로 그린을 찍어 주세요.';
   $('holeSheet').classList.add('open');
 };
 $('holeAuto').onclick = () => { autoSel = true; pickAuto(); $('holeSheet').classList.remove('open'); drawCourse(); update(); };
