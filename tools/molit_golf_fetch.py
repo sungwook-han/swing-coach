@@ -3,10 +3,10 @@
   브이월드 서버가 해외(GitHub) 접속을 막아서, 집 PC에서 받아 파일로 올리는 방식이야.
 
 실행:  python molit_golf_fetch.py
-  → 인증키를 물어보면 붙여넣기 (화면에 안 보여도 정상)
+  → 인증키를 물어보면 붙여넣기 (마우스 오른쪽 클릭 또는 Ctrl+V)
   → 같은 폴더에 국토부_골프장현황도.csv, 국토부_골프장현황도_원본.json 이 생김
 """
-import csv, getpass, json, sys, time
+import csv, json, os, sys, time
 from urllib.request import urlopen, Request
 from urllib.parse import urlencode
 
@@ -24,7 +24,15 @@ def call(key, dom, page):
 
 
 def main():
-    key = (sys.argv[1] if len(sys.argv) > 1 else getpass.getpass("브이월드 인증키 붙여넣기 (화면에 안 보여요): ")).strip()
+    if len(sys.argv) > 1:
+        key = sys.argv[1]
+    elif os.path.exists("vworld_key.txt"):          # 같은 폴더에 키만 적은 메모장 파일이 있으면 그걸 사용
+        key = open("vworld_key.txt", encoding="utf-8-sig").read()
+        print("vworld_key.txt 에서 키를 읽었어")
+    else:
+        key = input("브이월드 인증키 붙여넣기 (마우스 오른쪽 클릭 또는 Ctrl+V) 후 엔터: ")
+    key = key.strip().strip('"').strip("'")
+    print(f"키 확인: {key[:4]}…{key[-4:]} ({len(key)}글자)")
     dom_ok, first = None, None
     for dom in DOMAINS:
         try:
