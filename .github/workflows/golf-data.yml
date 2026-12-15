@@ -44,6 +44,11 @@ jobs:
           cp build/korea_golf_app.json data/korea_golf_app.json
           cp build/golf_course_completeness.csv data/golf_course_completeness.csv
           cp build/README_먼저읽기.txt data/README_골프장데이터.txt
+      - name: 위성지도 키 (브이월드, 이 사이트 주소에서만 동작하는 브라우저용 키)
+        env:
+          K: ${{ secrets.MOLIT_GOLF_KEY }}
+        run: |
+          if [ -n "$K" ]; then printf 'window.VWORLD_KEY = "%s";\n' "$K" > data/vworld_key.js; fi
       - name: OSM 원본 보관 (osm-raw 브랜치, 매번 덮어씀)
         run: |
           mkdir -p /tmp/raw && cp build/osm_raw.json /tmp/raw/ && gzip -9 /tmp/raw/osm_raw.json

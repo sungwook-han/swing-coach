@@ -43,3 +43,6 @@
 ---
 
 MediaPipe는 Google LLC의 상표입니다. 이 프로젝트는 Google과 관련이 없으며, Google이 보증하지 않습니다.
+
+## 국토교통부 브이월드 (공간정보 오픈플랫폼)
+- 거리측정기 위성지도(Satellite/Hybrid WMTS), 골프장현황도 좌표. 출처: 국토교통부 브이월드 https://www.vworld.kr
